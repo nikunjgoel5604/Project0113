@@ -1,4 +1,4 @@
-# DataViz Pro - Advanced Data Analysis & Visualization Platform
+# // Data Analyzer EDA Platform v1.0 - Advanced Data Analysis & Visualization Platform
 
 ## 🎯 Overview
 
