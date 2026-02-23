@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DataViz Pro - Advanced Analytics Platform</title>
+    <title>Kore_data-ex</title>
     <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="/static/CSS/style.css">
@@ -546,6 +546,9 @@
             <a class="nav-item" data-section="overview" onclick="showSection('overview')">
                 <span class="icon">📈</span> Overview
             </a>
+            <a class="nav-item" data-section="values" onclick="showSection('values')">
+                <span class="icon">📋</span> Value Counts
+            </a>
             <a class="nav-item" data-section="quality" onclick="showSection('quality')">
                 <span class="icon">🔍</span> Data Quality
             </a>
@@ -572,8 +575,8 @@
 
         <div class="nav-section">
             <div class="nav-label">🤖 Advanced</div>
-            <a class="nav-item" data-section="nlp" onclick="showSection('nlp')">
-                <span class="icon">💬</span> Ask Analytics
+                        <a class="nav-item" data-section="insights" onclick="showSection('insights')">
+                <span class="icon">💡</span> Insights
             </a>
             <a class="nav-item" data-section="predict" onclick="showSection('predict')">
                 <span class="icon">🤖</span> Predictions
@@ -582,14 +585,13 @@
 
         <div class="nav-section">
             <div class="nav-label">📄 Output</div>
-            <a class="nav-item" data-section="values" onclick="showSection('values')">
-                <span class="icon">📋</span> Value Counts
-            </a>
+
             <a class="nav-item" data-section="reports" onclick="showSection('reports')">
                 <span class="icon">📑</span> Reports
             </a>
-            <a class="nav-item" data-section="insights" onclick="showSection('insights')">
-                <span class="icon">💡</span> Insights
+
+                        <a class="nav-item" data-section="nlp" onclick="showSection('nlp')">
+                <span class="icon">💬</span> Ask Analytics
             </a>
         </div>
     </aside>
