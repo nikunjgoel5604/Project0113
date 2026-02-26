@@ -10,6 +10,21 @@ let corrChart    = null;
 let globalData       = null;
 let activeChartType  = 'bar';
 
+// ✨ ANIMATED PROCESS INDICATOR (NEW)
+const processIndicator = document.getElementById('processIndicator');
+
+function showProcessIndicator() {
+    if (processIndicator) {
+        processIndicator.classList.add('active');
+    }
+}
+
+function hideProcessIndicator() {
+    if (processIndicator) {
+        processIndicator.classList.remove('active');
+    }
+}
+
 
 // =====================================================
 //  NAVIGATION (sidebar section switching)
@@ -131,6 +146,9 @@ document.getElementById("uploadBtn")
     const btn     = document.getElementById('uploadBtn');
     const btnText = document.getElementById('uploadBtnText');
 
+    // ✨ Show process indicator
+    showProcessIndicator();
+
     // Loading state
     if (btn)     btn.disabled = true;
     if (btnText) btnText.innerHTML = '<span class="spinner"></span>';
@@ -165,6 +183,8 @@ document.getElementById("uploadBtn")
             const errMsg = data.error || "Error processing dataset";
             addLog(`❌ ERROR: ${errMsg}`);
             alert(errMsg);
+            // ✨ Hide process indicator on error
+            hideProcessIndicator();
             if (btn)     btn.disabled = false;
             if (btnText) btnText.textContent = 'RUN ANALYSIS';
             return;
@@ -196,6 +216,9 @@ document.getElementById("uploadBtn")
 
         addLog(`✨ Dashboard ready to explore!`);
 
+        // ✨ Hide process indicator on success
+        hideProcessIndicator();
+
         if (btn)     btn.disabled = false;
         if (btnText) btnText.textContent = 'RUN ANALYSIS';
 
@@ -208,6 +231,8 @@ document.getElementById("uploadBtn")
         console.error(err);
         addLog(`💥 SERVER ERROR: ${err.message}`);
         alert("Server error: " + err.message);
+        // ✨ Hide process indicator on error
+        hideProcessIndicator();
         if (btn)     btn.disabled = false;
         if (btnText) btnText.textContent = 'RUN ANALYSIS';
     }
