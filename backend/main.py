@@ -6,6 +6,8 @@ from fastapi.templating import Jinja2Templates
 import pandas as pd
 import io
 import os
+import time
+from datetime import datetime
 
 # =====================================================
 # SMART IMPORT (Works Local + Render)
@@ -47,6 +49,32 @@ templates = Jinja2Templates(
 
 
 # =====================================================
+# PERFORMANCE MONITORING (ADDON)
+# =====================================================
+class PerformanceMonitor:
+    """Track EDA pipeline performance metrics"""
+    def __init__(self):
+        self.metrics = {}
+        self.start_time = None
+
+    def start(self):
+        self.start_time = time.time()
+
+    def log_stage(self, stage_name, duration=None):
+        if duration is None:
+            duration = time.time() - self.start_time
+        self.metrics[stage_name] = {
+            "duration_ms": round(duration * 1000, 2),
+            "timestamp": datetime.now().isoformat()
+        }
+
+    def get_total_time(self):
+        if not self.start_time:
+            return 0
+        return round((time.time() - self.start_time) * 1000, 2)
+
+
+# =====================================================
 # HOME ROUTE
 # =====================================================
 @app.get("/")
@@ -58,13 +86,17 @@ def home(request: Request):
 
 
 # =====================================================
-# FILE UPLOAD + EDA
+# FILE UPLOAD + EDA (WITH PERFORMANCE TRACKING)
 # =====================================================
 @app.post("/upload")
 async def upload_file(file: UploadFile = File(...)):
 
+    monitor = PerformanceMonitor()
+    monitor.start()
+
     try:
         contents = await file.read()
+        monitor.log_stage("file_read")
 
         # ---------- CSV ----------
         if file.filename.lower().endswith(".csv"):
@@ -80,8 +112,20 @@ async def upload_file(file: UploadFile = File(...)):
                 content={"error": "Unsupported file type"}
             )
 
+        monitor.log_stage("file_parse")
+
         # ---------- RUN EDA ----------
         eda_result = perform_eda(df)
+        monitor.log_stage("eda_complete")
+
+        # ✨ ADDON: Add performance metrics to response
+        eda_result["_performance_metrics"] = {
+            "stages": monitor.metrics,
+            "total_time_ms": monitor.get_total_time(),
+            "file_size_bytes": len(contents),
+            "file_name": file.filename,
+            "processed_at": datetime.now().isoformat()
+        }
 
         return eda_result
 
@@ -90,6 +134,41 @@ async def upload_file(file: UploadFile = File(...)):
             status_code=500,
             content={"error": str(e)}
         )
+
+
+# =====================================================
+# HEALTH CHECK ENDPOINT (ADDON)
+# =====================================================
+@app.get("/health")
+def health_check():
+    """Health check endpoint for monitoring"""
+    return {
+        "status": "healthy",
+        "timestamp": datetime.now().isoformat(),
+        "service": "EDA Engine",
+        "version": "2.0"
+    }
+
+
+# =====================================================
+# STATS ENDPOINT (ADDON)
+# =====================================================
+@app.get("/stats")
+def get_stats():
+    """Return system statistics"""
+    return {
+        "api_version": "1.0",
+        "supported_formats": ["csv", "xlsx"],
+        "max_file_size_mb": 100,
+        "features": [
+            "EDA Pipeline",
+            "Missing Value Handling",
+            "Outlier Detection",
+            "Statistical Analysis",
+            "Correlation Analysis",
+            "Auto Insights"
+        ]
+    }
 
 
 # =====================================================

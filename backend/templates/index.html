@@ -7,6 +7,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="/static/CSS/style.css">
+    <!-- ✨ BACKEND SIMULATOR CSS (NEW ADDON) -->
+    <link rel="stylesheet" href="/static/CSS/backend-simulator.css">
     <style>
         :root {
             --bg:        #0d0f14;
@@ -575,7 +577,7 @@
 
         <div class="nav-section">
             <div class="nav-label">🤖 Advanced</div>
-                        <a class="nav-item" data-section="insights" onclick="showSection('insights')">
+            <a class="nav-item" data-section="insights" onclick="showSection('insights')">
                 <span class="icon">💡</span> Insights
             </a>
             <a class="nav-item" data-section="predict" onclick="showSection('predict')">
@@ -585,12 +587,10 @@
 
         <div class="nav-section">
             <div class="nav-label">📄 Output</div>
-
             <a class="nav-item" data-section="reports" onclick="showSection('reports')">
                 <span class="icon">📑</span> Reports
             </a>
-
-                        <a class="nav-item" data-section="nlp" onclick="showSection('nlp')">
+            <a class="nav-item" data-section="nlp" onclick="showSection('nlp')">
                 <span class="icon">💬</span> Ask Analytics
             </a>
         </div>
@@ -1048,6 +1048,10 @@
 </div>
 
 <script src="/static/Js/script.js"></script>
+
+<!-- ✨ BACKEND SIMULATOR SCRIPTS (NEW ADDON) -->
+<script src="/static/Js/backend-simulator.js"></script>
+<script src="/static/Js/backend-simulator-integration.js"></script>
 
 <!-- ===== INTEGRATED JAVASCRIPT ===== -->
 <script>

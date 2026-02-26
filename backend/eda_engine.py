@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 from io import StringIO
+from datetime import datetime
 
 
 # =====================================================
@@ -27,6 +28,74 @@ def clean_json(obj):
     elif pd.isna(obj):
         return None
     return obj
+
+
+# =====================================================
+# ✨ ADDON: DATA QUALITY SCORE CALCULATOR
+# =====================================================
+def calculate_data_quality_score(df, missing_handling_report, duplicates):
+    """
+    Calculate an overall data quality score (0-100)
+    """
+    score = 100.0
+    total_rows = len(df)
+    total_cols = len(df.columns)
+
+    if total_rows == 0:
+        return 0.0
+
+    # Deduct for missing values
+    missing_pct = sum([v["missing_before"] for v in missing_handling_report.values()]) / (total_rows * total_cols) * 100
+    score -= min(missing_pct, 30)
+
+    # Deduct for duplicates
+    dup_pct = (duplicates / total_rows) * 100
+    score -= min(dup_pct, 15)
+
+    # Deduct for columns with single values
+    for col in df.columns:
+        if df[col].nunique() == 1:
+            score -= 5
+
+    return max(score, 0.0)
+
+
+# =====================================================
+# ✨ ADDON: ANOMALY DETECTION
+# =====================================================
+def detect_anomalies(df, numeric_cols):
+    """
+    Detect potential anomalies in numeric columns
+    """
+    anomalies = {}
+
+    for col in numeric_cols:
+        try:
+            series = df[col].dropna()
+            if len(series) < 3:
+                continue
+
+            mean = series.mean()
+            std = series.std()
+
+            if std == 0:
+                continue
+
+            # Z-score > 3 is considered anomalous
+            z_scores = np.abs((series - mean) / std)
+            anomalous_count = (z_scores > 3).sum()
+
+            if anomalous_count > 0:
+                anomalies[col] = {
+                    "anomalous_count": int(anomalous_count),
+                    "anomalous_pct": round((anomalous_count / len(series)) * 100, 2),
+                    "mean": round(float(mean), 4),
+                    "std": round(float(std), 4)
+                }
+        except:
+            pass
+
+    return anomalies
 
 
 # =====================================================
@@ -166,7 +235,7 @@ def capture_before_snapshot(df):
 
 
 # =====================================================
-# HANDLE MISSING VALUES (IMPROVED)
+# HANDLE MISSING VALUES (IMPROVED) - FIXED
 # =====================================================
 def handle_missing_values(df):
     handling_report = {}
@@ -192,7 +261,8 @@ def handle_missing_values(df):
                 mean_val = df[col].mean()
                 if not np.isnan(mean_val):
                     fill_val = round(float(mean_val), 4)
-                    df[col].fillna(fill_val, inplace=True)
+                    # ✨ FIXED: Use direct assignment instead of inplace
+                    df[col] = df[col].fillna(fill_val)
                     method = f"Filled with Mean ({fill_val})"
                 else:
                     method = "Mean is NaN — Left Empty"
@@ -209,8 +279,8 @@ def handle_missing_values(df):
                 mode_series = df[col].mode(dropna=True)
                 if len(mode_series) > 0:
                     mode_value = mode_series[0]
-                    # Step 3: Fill missing with mode
-                    df[col].fillna(mode_value, inplace=True)
+                    # ✨ FIXED: Use direct assignment instead of inplace
+                    df[col] = df[col].fillna(mode_value)
                     method = f"Filled with Mode ('{mode_value}')"
                 else:
                     method = "No Mode Found — Left Empty"
@@ -440,6 +510,12 @@ def perform_eda(df):
         handling_report, outlier_report, duplicates, date_format_map
     )
 
+    # ✨ ADDON: Step 12 — Data Quality Score
+    quality_score = calculate_data_quality_score(df, handling_report, duplicates)
+
+    # ✨ ADDON: Step 13 — Anomaly Detection
+    anomalies = detect_anomalies(df, numeric_cols)
+
     # ── Final response ──
     result = {
         "overview": {
@@ -458,6 +534,8 @@ def perform_eda(df):
         "data_quality": {
             "duplicates": duplicates,
             "outliers":   outlier_report,
+            "quality_score": quality_score,
+            "anomalies": anomalies,
         },
 
         "statistics":   stats,
@@ -473,6 +551,7 @@ def perform_eda(df):
         },
 
         "insights": insights,
+        "generated_at": datetime.now().isoformat(),
     }
 
     return clean_json(result)

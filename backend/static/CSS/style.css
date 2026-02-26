@@ -142,6 +142,170 @@ th {
     margin-bottom: 6px;
 }
 
+/* ✨ BACKEND SIMULATOR CSS ADDON (NEW) */
+.backend-sim-toggle {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 9998;
+    background: #2f7ed8;
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 25px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: bold;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    transition: all 0.3s ease;
+}
+
+.backend-sim-toggle:hover {
+    background: #1f5fb3;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(0,0,0,0.2);
+}
+
+.backend-simulator-panel {
+    position: fixed;
+    bottom: 80px;
+    right: 20px;
+    width: 400px;
+    height: 500px;
+    background: #1a1a1a;
+    border: 1px solid #333;
+    border-radius: 10px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+    display: none;
+    flex-direction: column;
+    z-index: 9997;
+    overflow: hidden;
+    animation: slideInRight 0.3s ease;
+}
+
+.backend-simulator-panel.active {
+    display: flex;
+}
+
+@keyframes slideInRight {
+    from {
+        transform: translateX(420px);
+        opacity: 0;
+    }
+    to {
+        transform: translateX(0);
+        opacity: 1;
+    }
+}
+
+.backend-sim-header {
+    background: linear-gradient(135deg, #2f7ed8 0%, #1f5fb3 100%);
+    color: white;
+    padding: 12px 16px;
+    font-weight: bold;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #2f7ed8;
+}
+
+.backend-sim-close {
+    background: none;
+    border: none;
+    color: white;
+    font-size: 20px;
+    cursor: pointer;
+    padding: 0;
+}
+
+.backend-sim-controls {
+    background: #222;
+    padding: 10px 12px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid #333;
+}
+
+.backend-sim-btn {
+    background: #2f7ed8;
+    color: white;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.backend-sim-btn:hover {
+    background: #1f5fb3;
+}
+
+.backend-sim-btn.active {
+    background: #00e676;
+    color: #000;
+}
+
+.backend-sim-logs {
+    flex: 1;
+    overflow-y: auto;
+    background: #0d0d0d;
+    padding: 12px;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+    color: #7986a3;
+    line-height: 1.5;
+}
+
+.backend-sim-log-entry {
+    margin-bottom: 6px;
+    padding: 4px 0;
+    border-left: 2px solid #2f7ed8;
+    padding-left: 8px;
+}
+
+.backend-sim-log-entry.info {
+    color: #00e5ff;
+    border-left-color: #00e5ff;
+}
+
+.backend-sim-log-entry.warn {
+    color: #ffd740;
+    border-left-color: #ffd740;
+}
+
+.backend-sim-log-entry.error {
+    color: #ff5252;
+    border-left-color: #ff5252;
+}
+
+.backend-sim-log-entry.success {
+    color: #00e676;
+    border-left-color: #00e676;
+}
+
+.backend-sim-footer {
+    background: #222;
+    padding: 10px 12px;
+    border-top: 1px solid #333;
+    font-size: 11px;
+    color: #7986a3;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.backend-sim-mode-select {
+    background: #2f7ed8;
+    color: white;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    cursor: pointer;
+}
+
 /* ================= RESPONSIVE ================= */
 @media (max-width: 900px) {
 
@@ -151,5 +315,24 @@ th {
 
     .chart-grid {
         grid-template-columns: 1fr;
+    }
+
+    .backend-simulator-panel {
+        width: 90%;
+        height: 400px;
+        right: 5%;
+    }
+}
+
+@media (max-width: 600px) {
+    .backend-sim-toggle {
+        padding: 10px 14px;
+        font-size: 12px;
+    }
+
+    .backend-simulator-panel {
+        width: 95%;
+        height: 300px;
+        right: 2.5%;
     }
 }
