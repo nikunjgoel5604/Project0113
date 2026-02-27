@@ -517,6 +517,67 @@
 
         @keyframes spin { to { transform: rotate(360deg); } }
 
+        /* ── VIZ GALLERY ── */
+        .viz-item {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px;
+        }
+        .viz-item-title {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 1px;
+            color: var(--accent);
+            text-transform: uppercase;
+            margin-bottom: 10px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .viz-canvas-wrap {
+            position: relative;
+            height: 200px;
+        }
+        .viz-canvas-wrap canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+        /* quality breakdown chips */
+        .q-chip {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 4px 10px;
+            border-radius: 4px;
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+        }
+        .q-chip.green  { border-color: var(--green);  color: var(--green); }
+        .q-chip.yellow { border-color: var(--yellow); color: var(--yellow); }
+        .q-chip.red    { border-color: var(--red);    color: var(--red); }
+        .q-chip.accent { border-color: var(--accent); color: var(--accent); }
+
+        /* EDA ACCURACY PANEL */
+        .eda-acc-cell {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 8px 10px;
+        }
+        .eda-acc-label {
+            font-size: 8px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            font-family: var(--font-mono);
+        }
+        .eda-acc-val {
+            font-family: var(--font-mono);
+            font-size: 15px;
+            margin-top: 3px;
+            line-height: 1;
+        }
+
         /* NLP INTERFACE */
         .nlp-input-group {
             display: flex;
@@ -974,6 +1035,7 @@
             <div class="dashboard-grid" id="dashboardGrid"></div>
         </section>
 
+        <!-- DATA VISUALIZATION SECTION (NEW) -->
         <!-- CORRELATION SECTION -->
         <section id="section-correlation" class="section">
             <div class="page-header">
@@ -1064,24 +1126,70 @@
             <div id="modelResultsContainer"></div>
         </section>
 
-        <!-- VALUE COUNTS SECTION -->
+        <!-- VALUE COUNTS + VISUALIZATIONS SECTION -->
         <section id="section-values" class="section">
             <div class="page-header">
-                <h2>// VALUE_COUNTS</h2>
-                <p>Frequency distribution of categorical columns</p>
+                <h2>// VALUE_COUNTS &amp; VISUALIZATIONS</h2>
+                <p>Distribution analysis, charts &amp; data quality score</p>
             </div>
-            <div class="form-group" style="max-width:280px;margin-bottom:20px;">
-                <label class="form-label">Select Column</label>
-                <select id="vcColSelect" class="form-select"></select>
+
+            <!-- QUALITY SCORE GAUGE -->
+            <div class="card" id="vizQualityCard">
+                <div class="card-title">🏅 Data Quality Score</div>
+                <div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
+                    <div style="position:relative;width:140px;height:140px;flex-shrink:0;">
+                        <canvas id="qualityGauge" width="140" height="140"></canvas>
+                        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+                            <div id="qualityScoreVal" style="font-family:var(--font-mono);font-size:26px;color:var(--text);line-height:1;">—</div>
+                            <div style="font-size:10px;color:var(--text-dim);margin-top:2px;">/ 100</div>
+                        </div>
+                    </div>
+                    <div>
+                        <div id="qualityGrade" style="font-family:var(--font-mono);font-size:48px;color:var(--accent);line-height:1;">—</div>
+                        <div id="qualityLabel" style="font-size:13px;color:var(--text-dim);margin-top:6px;">Upload a dataset to see score</div>
+                        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;" id="qualityBreakdown"></div>
+                    </div>
+                </div>
             </div>
+
+            <!-- VALUE COUNTS TABLE -->
             <div class="card">
-                <div class="card-title" id="vcTitle">Value Distribution</div>
+                <div class="card-title">📋 Value Distribution</div>
+                <div class="form-group" style="max-width:280px;margin-bottom:16px;">
+                    <label class="form-label">Select Column</label>
+                    <select id="vcColSelect" class="form-select"></select>
+                </div>
+                <div class="card-title" id="vcTitle" style="margin-bottom:10px;"></div>
                 <div class="tbl-wrap">
                     <table>
                         <thead><tr><th>Value</th><th>Count</th><th>Proportion</th></tr></thead>
                         <tbody id="vcBody"></tbody>
                     </table>
                 </div>
+            </div>
+
+            <!-- CATEGORY COUNT PLOTS -->
+            <div class="card" id="vizCatCard">
+                <div class="card-title">📋 Count Plots — Categorical Columns</div>
+                <div id="catGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
+            </div>
+
+            <!-- HISTOGRAM GALLERY -->
+            <div class="card" id="vizHistCard">
+                <div class="card-title">📊 Histograms — Numeric Columns</div>
+                <div id="histGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
+            </div>
+
+            <!-- BOXPLOT GALLERY -->
+            <div class="card" id="vizBoxCard">
+                <div class="card-title">📦 Boxplots — Outlier Detection (IQR Method)</div>
+                <div id="boxplotGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
+            </div>
+
+            <!-- SCATTER PAIRS -->
+            <div class="card" id="vizScatterCard">
+                <div class="card-title">🔹 Scatter Plots — Top Correlated Pairs</div>
+                <div id="scatterGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
             </div>
         </section>
 
@@ -1117,6 +1225,16 @@
                 <button class="code-panel-close" onclick="closeCodePanel()" title="Close panel">✕</button>
             </div>
             <div class="code-panel-content" id="codePanelContent"></div>
+
+            <!-- EDA ACCURACY CARD — shown after real file analysis -->
+            <div id="edaAccuracyPanel" style="display:none;padding:12px;border-top:1px solid var(--border);flex-shrink:0;">
+                <div style="font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:10px;">
+                    ⚡ EDA Accuracy Report
+                </div>
+                <div id="edaAccuracyGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
+                <div id="edaAccuracyScore" style="margin-top:10px;padding:10px;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.2);border-radius:5px;font-family:var(--font-mono);font-size:11px;"></div>
+            </div>
+
             <!-- sim button shown inside panel when idle -->
             <div class="sim-btn-wrap" id="simBtnWrap">
                 <button class="sim-btn" id="simBtn" onclick="triggerLiveCodeSim()" title="Run simulation again">
@@ -1444,75 +1562,236 @@
 
             const ov = data.overview;
             const dq = data.data_quality;
-
-            streamLog(``, 'dim');
-            streamLog(`# ── DATASET LOADED ──`, 'section-title');
-            streamLog(`→  Rows: ${ov.rows.toLocaleString()}   Cols: ${ov.columns}`, 'value');
-            streamLog(`→  Numeric cols   : ${ov.numeric_columns.length}`, 'value');
-            streamLog(`→  Categorical cols: ${ov.categorical_columns.length}`, 'value');
-            streamLog(`→  DateTime cols  : ${ov.datetime_columns.length}`, 'value');
-            streamLog(``, 'dim');
-            streamLog(`# ── DATA QUALITY ──`, 'section-title');
-            streamLog(`→  Duplicates: ${dq?.duplicates ?? 0}  ${dq?.duplicates > 0 ? '⚠' : '✔'}`, dq?.duplicates > 0 ? 'warn' : 'success');
-
             const mp = data.missing_handling_process;
+            const stats = data.statistics || {};
+            const corr = data.advanced_visualization?.correlation || {};
+
+            // ── Header ──
+            streamLog(`# ═══════════════════════════════════`, 'dim');
+            streamLog(`#  EDA PIPELINE  v2.0 — REAL DATA`, 'dim');
+            streamLog(`# ═══════════════════════════════════`, 'dim');
+            streamLog(``, '');
+            streamLog(`import pandas as pd`, 'keyword');
+            streamLog(`import numpy as np`, 'keyword');
+            streamLog(`import warnings`, 'keyword');
+            streamLog(`warnings.filterwarnings("ignore")`, 'dim');
+            streamLog(``, '');
+
+            // ── STEP 1: Load ──
+            streamLog(`# ── STEP 1: LOAD DATASET ──`, 'section-title');
+            const ext = file.name.split('.').pop().toLowerCase();
+            streamLog(`df = pd.read_${ext === 'csv' ? 'csv' : 'excel'}("${file.name}")`, 'value');
+            streamLog(`print(f"Shape: {df.shape}")`, 'keyword');
+            streamLog(`→  Shape: (${ov.rows.toLocaleString()} × ${ov.columns})`, 'success');
+            streamLog(`print(df.dtypes)`, 'keyword');
+            streamLog(`→  Numeric: ${ov.numeric_columns.length}  Categorical: ${ov.categorical_columns.length}  DateTime: ${ov.datetime_columns.length}`, 'value');
+            streamLog(``, '');
+
+            // ── STEP 2: Dates ──
+            streamLog(`# ── STEP 2: DATE DETECTION ──`, 'section-title');
+            streamLog(`datetime_cols = detect_date_cols(df)`, 'keyword');
+            if (ov.datetime_columns.length > 0) {
+                streamLog(`→  Detected: [${ov.datetime_columns.map(c => '"'+c+'"').join(', ')}]`, 'success');
+            } else {
+                streamLog(`→  No datetime columns detected ✔`, 'success');
+            }
+            streamLog(``, '');
+
+            // ── STEP 3: Missing ──
+            streamLog(`# ── STEP 3: MISSING VALUE ANALYSIS ──`, 'section-title');
+            streamLog(`missing = df.isnull().sum()`, 'keyword');
             const missingCols = Object.entries(mp).filter(([,v]) => v.missing_before > 0);
             if (missingCols.length === 0) {
-                streamLog(`→  Missing values: 0  ✔ Clean`, 'success');
+                streamLog(`→  No missing values  ✔ Clean`, 'success');
             } else {
                 missingCols.forEach(([col, val]) => {
-                    streamLog(`→  ${col}: ${val.missing_before} missing → ${val.method}`, 'warn');
+                    const pct = val.missing_pct ? val.missing_pct.toFixed(2) : '0.00';
+                    streamLog(`→  ${col}: ${val.missing_before} (${pct}%)`, 'warn');
                 });
-                streamLog(`→  All missing handled ✔`, 'success');
             }
-
-            streamLog(``, 'dim');
-            streamLog(`# ── STATISTICS ──`, 'section-title');
-            const stats = data.statistics || {};
-            Object.entries(stats).slice(0, 4).forEach(([col, s]) => {
-                streamLog(`→  ${col}: mean=${s.mean}  std=${s.std}`, 'value');
+            streamLog(``, '');
+            // Fill log
+            missingCols.forEach(([col, val]) => {
+                if (val.col_type === 'Numeric') {
+                    streamLog(`df["${col}"].fillna(df["${col}"].mean())`, 'value');
+                    streamLog(`→  Filled ${val.missing_before} rows with mean = ${val.fill_value}`, 'success');
+                } else {
+                    streamLog(`df["${col}"].fillna(df["${col}"].mode()[0])`, 'value');
+                    streamLog(`→  Filled ${val.missing_before} rows with mode = "${val.fill_value}"`, 'success');
+                }
             });
+            streamLog(``, '');
 
-            streamLog(``, 'dim');
-            streamLog(`# ── CORRELATION ──`, 'section-title');
-            const corr = data.advanced_visualization?.correlation || {};
+            // ── STEP 4: Duplicates ──
+            streamLog(`# ── STEP 4: DUPLICATE CHECK ──`, 'section-title');
+            streamLog(`dupes = df.duplicated().sum()`, 'keyword');
+            const dupes = dq?.duplicates ?? 0;
+            streamLog(`→  Duplicate rows: ${dupes}  ${dupes > 0 ? '⚠' : '✔ Clean'}`, dupes > 0 ? 'warn' : 'success');
+            streamLog(``, '');
+
+            // ── STEP 5: Stats ──
+            streamLog(`# ── STEP 5: DESCRIPTIVE STATS ──`, 'section-title');
+            streamLog(`stats = df.describe()`, 'keyword');
+            Object.entries(stats).slice(0, 5).forEach(([col, s]) => {
+                streamLog(`→  ${col.substring(0,14).padEnd(14)} | mean=${s.mean}  std=${s.std}`, 'value');
+            });
+            streamLog(``, '');
+
+            // ── STEP 6: Outliers ──
+            streamLog(`# ── STEP 6: OUTLIER DETECTION (IQR) ──`, 'section-title');
+            streamLog(`for col in numeric_cols:`, 'keyword');
+            streamLog(`    Q1,Q3 = col.quantile([0.25,0.75])`, 'keyword');
+            streamLog(`    IQR = Q3 - Q1`, 'keyword');
+            const outliers = dq?.outliers || {};
+            Object.entries(outliers).slice(0, 5).forEach(([col, ov2]) => {
+                const cls = ov2.outliers_count > 0 ? 'warn' : 'success';
+                const mark = ov2.outliers_count > 0 ? '⚠' : '✔';
+                streamLog(`→  ${col.substring(0,12).padEnd(12)}: ${ov2.outliers_count.toLocaleString()} outliers ${mark}`, cls);
+            });
+            streamLog(``, '');
+
+            // ── STEP 7: Value counts ──
+            streamLog(`# ── STEP 7: VALUE COUNTS ──`, 'section-title');
+            streamLog(`for col in cat_cols:`, 'keyword');
+            streamLog(`    print(col, df[col].value_counts())`, 'keyword');
+            const vc = data.value_counts || {};
+            Object.entries(vc).slice(0, 4).forEach(([col, counts]) => {
+                const top = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,3);
+                const total = Object.values(counts).reduce((a,b)=>a+b,0);
+                const summary = top.map(([v,c]) => `${v.substring(0,10)}(${total>0?(c/total*100).toFixed(0):0}%)`).join(' ');
+                streamLog(`→  ${col.substring(0,12).padEnd(12)}: ${summary}`, 'value');
+            });
+            streamLog(``, '');
+
+            // ── STEP 8: Histograms ──
+            streamLog(`# ── STEP 8: HISTOGRAMS ──`, 'section-title');
+            streamLog(`for col in numeric_cols:`, 'keyword');
+            streamLog(`    counts,bins = np.histogram(df[col],bins=20)`, 'keyword');
+            ov.numeric_columns.forEach(col => {
+                streamLog(`→  ${col.substring(0,14).padEnd(14)} histogram → 20 bins ✔`, 'success');
+            });
+            streamLog(``, '');
+
+            // ── STEP 9: Correlation ──
+            streamLog(`# ── STEP 9: CORRELATION MATRIX ──`, 'section-title');
+            streamLog(`corr = df[numeric_cols].corr()`, 'keyword');
             const corrCols = Object.keys(corr);
-            if (corrCols.length >= 2) {
-                for (let ci = 0; ci < Math.min(corrCols.length, 3); ci++) {
-                    for (let cj = ci+1; cj < Math.min(corrCols.length, 4); cj++) {
-                        const val = corr[corrCols[ci]]?.[corrCols[cj]];
-                        if (val !== undefined) {
-                            const strength = Math.abs(val) >= 0.7 ? 'strong' : Math.abs(val) >= 0.3 ? 'moderate' : 'weak';
-                            streamLog(`→  ${corrCols[ci]} ↔ ${corrCols[cj]}: ${val.toFixed(2)} (${strength})`, 'value');
-                        }
+            let corrShown = 0;
+            for (let ci = 0; ci < corrCols.length && corrShown < 4; ci++) {
+                for (let cj = ci+1; cj < corrCols.length && corrShown < 4; cj++) {
+                    const val = corr[corrCols[ci]]?.[corrCols[cj]];
+                    if (val !== undefined) {
+                        const strength = Math.abs(val) >= 0.7 ? 'strong' : Math.abs(val) >= 0.3 ? 'moderate' : 'weak';
+                        streamLog(`→  ${corrCols[ci].substring(0,10)} ↔ ${corrCols[cj].substring(0,10)}: ${val.toFixed(2)} (${strength})`, 'value');
+                        corrShown++;
                     }
                 }
             }
+            if (corrCols.length < 2) streamLog(`→  Need 2+ numeric cols for correlation`, 'dim');
+            streamLog(``, '');
 
-            streamLog(``, 'dim');
-            streamLog(`# ── INSIGHTS ──`, 'section-title');
+            // ── STEP 10: Skewness ──
+            streamLog(`# ── STEP 10: SKEWNESS CHECK ──`, 'section-title');
+            streamLog(`skew = df[numeric_cols].skew()`, 'keyword');
+            Object.entries(stats).slice(0, 5).forEach(([col, s]) => {
+                if (s.skewness !== undefined) {
+                    const label = Math.abs(s.skewness) > 1.5 ? (s.skewness > 0 ? 'right skewed ⚠' : 'left skewed ⚠') : 'approx normal ✔';
+                    const cls = Math.abs(s.skewness) > 1.5 ? 'warn' : 'success';
+                    streamLog(`→  ${col.substring(0,12).padEnd(12)}: skew=${s.skewness}  (${label})`, cls);
+                }
+            });
+            streamLog(``, '');
+
+            // ── STEP 11: Cardinality ──
+            streamLog(`# ── STEP 11: CARDINALITY ──`, 'section-title');
+            streamLog(`print(df.nunique())`, 'keyword');
+            const nuniq = data.nunique || {};
+            Object.entries(nuniq).slice(0, 5).forEach(([col, cnt]) => {
+                const card = cnt === ov.rows ? 'Likely ID' : cnt <= 5 ? 'Low ✔' : cnt <= 50 ? 'Medium' : 'High';
+                streamLog(`→  ${col.substring(0,14).padEnd(14)}: ${cnt.toLocaleString()}  (${card})`, 'value');
+            });
+            streamLog(``, '');
+
+            // ── STEP 12: Auto Insights ──
+            streamLog(`# ── STEP 12: AUTO INSIGHTS ──`, 'section-title');
+            streamLog(`insights = generate_insights(df)`, 'keyword');
             (data.insights || []).slice(0, 6).forEach(ins => {
                 streamLog(`→  ${ins}`, 'value');
             });
+            streamLog(``, '');
 
-            streamLog(``, 'dim');
-            streamLog(`# ── RENDERING DASHBOARD ──`, 'section-title');
-            streamLog(`→  Overview stats  ... ✔`, 'success');
-            streamLog(`→  Column table    ... ✔`, 'success');
-            streamLog(`→  Histograms      ... ✔`, 'success');
-            streamLog(`→  Correlation     ... ✔`, 'success');
-            streamLog(`→  Value counts    ... ✔`, 'success');
-            streamLog(`→  Pivot tables    ... ✔`, 'success');
-            streamLog(``, 'dim');
-            streamLog(`✅  EDA COMPLETE`, 'success');
-            streamLog(`📊  Dashboard ready!`, 'success');
+            // ── STEP 13: Boxplots ──
+            streamLog(`# ── STEP 13: BOXPLOT ANALYSIS ──`, 'section-title');
+            const boxes = data.visualization?.boxplots || {};
+            Object.entries(boxes).slice(0, 5).forEach(([col, b]) => {
+                const oCount = (b.outliers||[]).length;
+                const cls = oCount > 0 ? 'warn' : 'success';
+                const mark = oCount > 0 ? `⚠ ${oCount.toLocaleString()} outliers` : '✔ clean';
+                streamLog(`→  ${col.substring(0,12).padEnd(12)}: Q1=${b.q1}  Md=${b.median}  Q3=${b.q3}  ${mark}`, cls);
+            });
+            streamLog(``, '');
+
+            // ── STEP 14: Scatter pairs ──
+            streamLog(`# ── STEP 14: SCATTER PAIRS ──`, 'section-title');
+            const scatPairs = data.visualization?.scatter_pairs || [];
+            if (scatPairs.length === 0) {
+                streamLog(`→  Need 2+ numeric cols for scatter plots`, 'dim');
+            } else {
+                scatPairs.forEach((pair, i) => {
+                    streamLog(`→  Pair ${i+1}: ${pair.x_col.substring(0,10)} ↔ ${pair.y_col.substring(0,10)}   corr=${pair.corr.toFixed(2)}  pts=${pair.points.length}`, 'value');
+                });
+                streamLog(`→  Scatter data sampled (max 300 pts each) ✔`, 'success');
+            }
+            streamLog(``, '');
+
+            // ── STEP 15: Category counts ──
+            streamLog(`# ── STEP 15: CATEGORY COUNT PLOTS ──`, 'section-title');
+            Object.keys(vc).forEach(col => {
+                const cnt = Object.keys(vc[col]).length;
+                streamLog(`→  ${col.substring(0,16).padEnd(16)} → ${cnt} categories plotted`, 'value');
+            });
+            streamLog(``, '');
+
+            // ── STEP 16: Rendering ──
+            streamLog(`# ── STEP 16: RENDERING ALL CHARTS ──`, 'section-title');
+            streamLog(`→  Quality gauge (doughnut)  ... ✔`, 'success');
+            streamLog(`→  Histogram gallery (${ov.numeric_columns.length})     ... ✔`, 'success');
+            streamLog(`→  Boxplot gallery (${Object.keys(boxes).length})       ... ✔`, 'success');
+            streamLog(`→  Scatter gallery (${scatPairs.length} pairs) ... ✔`, 'success');
+            streamLog(`→  Category count plots (${Object.keys(vc).length})  ... ✔`, 'success');
+            streamLog(`→  Correlation matrix        ... ✔`, 'success');
+            streamLog(`→  Overview stats            ... ✔`, 'success');
+            streamLog(`→  Missing value panels      ... ✔`, 'success');
+            streamLog(`→  Value count tables        ... ✔`, 'success');
+            streamLog(`→  Pivot tables              ... ✔`, 'success');
+            streamLog(``, '');
+
+            // ── STEP 17: Quality score ──
+            streamLog(`# ── STEP 17: DATA QUALITY SCORE ──`, 'section-title');
+            streamLog(`score = calculate_quality_score(df)`, 'keyword');
+            const qs = dq?.quality_score ?? 100;
+            const missPenalty = (100 - qs - Math.min((dupes / ov.rows) * 100, 15)).toFixed(2);
+            const dupePenalty = Math.min((dupes / ov.rows) * 100, 15).toFixed(2);
+            streamLog(`→  Missing penalty:  -${Math.max(0, missPenalty)} pts`, 'dim');
+            streamLog(`→  Duplicate penalty: -${dupePenalty} pts`, 'dim');
+            const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
+            streamLog(`→  Final score: ${qs.toFixed(1)} / 100  Grade: ${grade}`, 'success');
+            streamLog(``, '');
+            streamLog(`# ════════════════════════════════════`, 'dim');
+            streamLog(`✅  EDA COMPLETE — 17 steps passed`, 'success');
+            streamLog(`⏱  Generated at: ${data.generated_at ? new Date(data.generated_at).toLocaleTimeString() : 'N/A'}`, 'dim');
+            streamLog(`📊  All charts & dashboard ready!`, 'success');
+            streamLog(`🖼️  View → Value Counts for all graphs`, 'value');
+            streamLog(`# ════════════════════════════════════`, 'dim');
+
+            // ── Render EDA accuracy card ──
+            renderEDAAccuracy(data);
 
             renderAll(data);
             btn.disabled = false;
             btnText.textContent = 'RUN ANALYSIS';
             showToast('✅ Analyzed');
             showSection('overview');
-            // Show "run again" sim button after real analysis too
             setTimeout(() => { if (simWrap) simWrap.style.display = 'flex'; }, 600);
 
         } catch (err) {
@@ -1536,6 +1815,7 @@
         renderPivot(data);
         renderValueCounts(data);
         populatePredictModel(data);
+        renderVisualization(data);   // NEW: histogram/boxplot/scatter/category/quality
     }
 
     // ═══════════════════════════════════════════
@@ -2030,6 +2310,389 @@
             </div>
         `;
         showToast('✅ Report generated');
+    }
+
+    // ═══════════════════════════════════════════
+    // ═══════════════════════════════════════════
+    // EDA ACCURACY CARD — shown below simulation
+    // after real file analysis
+    // ═══════════════════════════════════════════
+    function renderEDAAccuracy(data) {
+        const panel   = document.getElementById('edaAccuracyPanel');
+        const grid    = document.getElementById('edaAccuracyGrid');
+        const scoreEl = document.getElementById('edaAccuracyScore');
+        if (!panel || !grid || !scoreEl) return;
+
+        const ov   = data.overview;
+        const dq   = data.data_quality;
+        const mp   = data.missing_handling_process || {};
+        const qs   = dq?.quality_score ?? 100;
+        const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
+        const gradeColor = qs >= 90 ? '#00e676' : qs >= 75 ? '#ffd740' : qs >= 60 ? '#ff6b35' : '#ff5252';
+
+        const totalMissing = Object.values(mp).reduce((a, v) => a + v.missing_before, 0);
+        const fixedMissing = Object.values(mp).filter(v => v.missing_before > 0 && v.missing_after < v.missing_before).length;
+        const numOutlierCols = Object.values(dq?.outliers || {}).filter(v => v.outliers_count > 0).length;
+        const anomalyCount = Object.keys(dq?.anomalies || {}).length;
+        const corrCols = Object.keys(data.advanced_visualization?.correlation || {}).length;
+
+        // Completeness = % of cells that are non-null
+        const totalCells = ov.rows * ov.columns;
+        const completeness = totalCells > 0 ? Math.round((1 - totalMissing / totalCells) * 1000) / 10 : 100;
+
+        const cells = [
+            { label: 'ROWS',         val: ov.rows.toLocaleString(),        color: '#00e5ff' },
+            { label: 'COLS',         val: ov.columns,                      color: '#00e5ff' },
+            { label: 'NUMERIC',      val: ov.numeric_columns.length,       color: '#00e676' },
+            { label: 'CATEGORICAL',  val: ov.categorical_columns.length,   color: '#7c4dff' },
+            { label: 'COMPLETENESS', val: completeness + '%',              color: completeness >= 99 ? '#00e676' : completeness >= 95 ? '#ffd740' : '#ff5252' },
+            { label: 'DUPLICATES',   val: dq?.duplicates ?? 0,             color: (dq?.duplicates ?? 0) === 0 ? '#00e676' : '#ff5252' },
+            { label: 'OUTLIER COLS', val: numOutlierCols,                  color: numOutlierCols === 0 ? '#00e676' : '#ffd740' },
+            { label: 'ANOMALY COLS', val: anomalyCount,                    color: anomalyCount === 0 ? '#00e676' : '#ffd740' },
+        ];
+
+        grid.innerHTML = cells.map(c => `
+            <div class="eda-acc-cell">
+                <div class="eda-acc-label">${c.label}</div>
+                <div class="eda-acc-val" style="color:${c.color}">${c.val}</div>
+            </div>
+        `).join('');
+
+        scoreEl.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                <span style="color:var(--text-dim);">Quality Score</span>
+                <span style="color:${gradeColor};font-size:18px;font-weight:bold;">Grade ${grade}</span>
+            </div>
+            <div style="background:rgba(37,45,61,0.6);border-radius:4px;height:8px;overflow:hidden;margin-bottom:6px;">
+                <div style="height:100%;width:${qs}%;background:${gradeColor};border-radius:4px;transition:width 1s ease;"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;">
+                <span style="color:var(--text-dim);font-size:9px;">${data.generated_at ? '⏱ ' + new Date(data.generated_at).toLocaleTimeString() : ''}</span>
+                <span style="color:${gradeColor};">${qs.toFixed(1)} / 100</span>
+            </div>
+        `;
+
+        panel.style.display = 'block';
+    }
+
+
+    // DATA VISUALIZATION — Histograms, Boxplots,
+    // Scatter, Category counts, Quality Gauge
+    // ═══════════════════════════════════════════
+    const _vizCharts = {};   // registry to destroy on re-render
+
+    function renderVisualization(data) {
+        // Destroy any existing viz charts
+        Object.values(_vizCharts).forEach(c => { try { c.destroy(); } catch(e){} });
+        Object.keys(_vizCharts).forEach(k => delete _vizCharts[k]);
+
+        renderQualityGauge(data);
+        renderHistGallery(data);
+        renderBoxGallery(data);
+        renderScatterGallery(data);
+        renderCatGallery(data);
+    }
+
+    // ── Quality Gauge ──
+    function renderQualityGauge(data) {
+        const qs    = data.data_quality?.quality_score ?? null;
+        const dupes = data.data_quality?.duplicates ?? 0;
+        const anom  = Object.keys(data.data_quality?.anomalies ?? {}).length;
+        const miss  = Object.values(data.missing_handling_process ?? {}).filter(v => v.missing_before > 0).length;
+
+        if (qs === null) return;
+
+        const scoreEl   = document.getElementById('qualityScoreVal');
+        const gradeEl   = document.getElementById('qualityGrade');
+        const labelEl   = document.getElementById('qualityLabel');
+        const breakEl   = document.getElementById('qualityBreakdown');
+        const canvas    = document.getElementById('qualityGauge');
+
+        if (scoreEl) scoreEl.textContent = Math.round(qs);
+
+        const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
+        const color = qs >= 90 ? '#00e676' : qs >= 75 ? '#ffd740' : qs >= 60 ? '#ff6b35' : '#ff5252';
+        const label = qs >= 90 ? 'Excellent quality' : qs >= 75 ? 'Good quality' : qs >= 60 ? 'Acceptable quality' : 'Poor quality';
+
+        if (gradeEl) { gradeEl.textContent = grade; gradeEl.style.color = color; }
+        if (labelEl) labelEl.textContent = label;
+
+        if (breakEl) {
+            breakEl.innerHTML = `
+                <div class="q-chip ${miss === 0 ? 'green' : 'yellow'}">${miss} cols missing</div>
+                <div class="q-chip ${dupes === 0 ? 'green' : 'red'}">${dupes} duplicates</div>
+                <div class="q-chip ${anom === 0 ? 'green' : 'yellow'}">${anom} anomaly cols</div>
+                <div class="q-chip accent">Score: ${qs.toFixed(1)}</div>
+            `;
+        }
+
+        if (canvas) {
+            if (_vizCharts['quality']) _vizCharts['quality'].destroy();
+            _vizCharts['quality'] = new Chart(canvas.getContext('2d'), {
+                type: 'doughnut',
+                data: {
+                    datasets: [{
+                        data:            [qs, 100 - qs],
+                        backgroundColor: [color, 'rgba(37,45,61,0.5)'],
+                        borderWidth:     0,
+                        circumference:   270,
+                        rotation:        225,
+                    }]
+                },
+                options: {
+                    responsive: false,
+                    cutout: '78%',
+                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                    animation: { duration: 1000, easing: 'easeOutQuart' }
+                }
+            });
+        }
+    }
+
+    // ── Histogram Gallery ──
+    function renderHistGallery(data) {
+        const gallery = document.getElementById('histGallery');
+        if (!gallery) return;
+        gallery.innerHTML = '';
+
+        const hists = data.visualization?.histograms ?? {};
+        const cols  = Object.keys(hists);
+
+        if (!cols.length) {
+            gallery.innerHTML = '<p style="color:var(--text-dim)">No numeric columns found.</p>';
+            return;
+        }
+
+        const palette = ['rgba(0,229,255,0.65)', 'rgba(124,77,255,0.65)', 'rgba(255,107,53,0.65)',
+                         'rgba(0,230,118,0.65)',  'rgba(255,215,64,0.65)', 'rgba(255,82,82,0.65)'];
+
+        cols.forEach((col, idx) => {
+            const h    = hists[col];
+            const id   = `hist_${idx}_${Date.now()}`;
+            const wrap = document.createElement('div');
+            wrap.className = 'viz-item';
+            wrap.innerHTML = `
+                <div class="viz-item-title">Histogram — ${col}</div>
+                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
+            `;
+            gallery.appendChild(wrap);
+
+            const ctx = document.getElementById(id).getContext('2d');
+            _vizCharts[id] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: h.bins.map(b => Number(b).toFixed(1)),
+                    datasets: [{
+                        label: col,
+                        data:  h.counts,
+                        backgroundColor: palette[idx % palette.length],
+                        borderColor:     palette[idx % palette.length].replace('0.65', '0.9'),
+                        borderWidth: 1,
+                        borderRadius: 2,
+                    }]
+                },
+                options: _vizOpts(`${col} distribution`, false)
+            });
+        });
+    }
+
+    // ── Boxplot Gallery (simulated with bar chart) ──
+    function renderBoxGallery(data) {
+        const gallery = document.getElementById('boxplotGallery');
+        if (!gallery) return;
+        gallery.innerHTML = '';
+
+        const boxes = data.visualization?.boxplots ?? {};
+        const cols  = Object.keys(boxes);
+
+        if (!cols.length) {
+            gallery.innerHTML = '<p style="color:var(--text-dim)">No boxplot data available.</p>';
+            return;
+        }
+
+        cols.forEach((col, idx) => {
+            const b  = boxes[col];
+            const id = `box_${idx}_${Date.now()}`;
+            const wrap = document.createElement('div');
+            wrap.className = 'viz-item';
+
+            // Show IQR, whiskers and outlier count as mini stats
+            const outlierCount = (b.outliers || []).length;
+            wrap.innerHTML = `
+                <div class="viz-item-title">Boxplot — ${col}</div>
+                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
+                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;font-family:var(--font-mono);font-size:9px;color:var(--text-dim);">
+                    <span>Min <b style="color:var(--accent)">${b.min}</b></span>
+                    <span>Q1 <b style="color:var(--accent)">${b.q1}</b></span>
+                    <span>Md <b style="color:var(--green)">${b.median}</b></span>
+                    <span>Q3 <b style="color:var(--accent)">${b.q3}</b></span>
+                    <span>Max <b style="color:var(--accent)">${b.max}</b></span>
+                    <span style="color:${outlierCount>0?'var(--yellow)':'var(--text-dim)'}">⚠ ${outlierCount} outliers</span>
+                </div>
+            `;
+            gallery.appendChild(wrap);
+
+            // Render as floating bars: whisker, box, median line
+            const ctx = document.getElementById(id).getContext('2d');
+            _vizCharts[id] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: [col],
+                    datasets: [
+                        // Lower whisker (transparent fill, just to offset)
+                        { label: 'Min',    data: [b.min],            backgroundColor: 'transparent', borderColor: 'transparent', borderWidth: 0 },
+                        // IQR Box
+                        { label: 'IQR',    data: [b.q3 - b.q1],    backgroundColor: 'rgba(0,229,255,0.35)', borderColor: 'rgba(0,229,255,0.8)', borderWidth: 2 },
+                        // Median line
+                        { label: 'Median', data: [b.median - b.q1], backgroundColor: 'rgba(0,230,118,0.9)', borderColor: 'rgba(0,230,118,1)', borderWidth: 0 },
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const labels = [`Min: ${b.min}`, `Q1: ${b.q1}`, `Median: ${b.median}`, `Q3: ${b.q3}`, `Max: ${b.max}`, `Outliers: ${outlierCount}`];
+                                    return labels;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { stacked: true, ticks: { color: '#7986a3', font: { size: 10 } }, grid: { color: 'rgba(37,45,61,0.5)' } },
+                        y: { stacked: true, ticks: { color: '#7986a3' }, grid: { display: false } }
+                    }
+                }
+            });
+        });
+    }
+
+    // ── Scatter Gallery ──
+    function renderScatterGallery(data) {
+        const gallery = document.getElementById('scatterGallery');
+        if (!gallery) return;
+        gallery.innerHTML = '';
+
+        const pairs = data.visualization?.scatter_pairs ?? [];
+
+        if (!pairs.length) {
+            gallery.innerHTML = '<p style="color:var(--text-dim)">Need at least 2 numeric columns for scatter plots.</p>';
+            return;
+        }
+
+        const colors = ['rgba(0,229,255,0.5)', 'rgba(124,77,255,0.5)', 'rgba(255,107,53,0.5)', 'rgba(0,230,118,0.5)'];
+
+        pairs.forEach((pair, idx) => {
+            const id   = `scat_${idx}_${Date.now()}`;
+            const corr = pair.corr;
+            const strength = Math.abs(corr) >= 0.7 ? 'Strong' : Math.abs(corr) >= 0.3 ? 'Moderate' : 'Weak';
+            const corrColor = Math.abs(corr) >= 0.7 ? 'var(--green)' : Math.abs(corr) >= 0.3 ? 'var(--yellow)' : 'var(--text-dim)';
+
+            const wrap = document.createElement('div');
+            wrap.className = 'viz-item';
+            wrap.innerHTML = `
+                <div class="viz-item-title">${pair.x_col} vs ${pair.y_col}</div>
+                <div style="font-family:var(--font-mono);font-size:10px;margin-bottom:8px;color:${corrColor}">
+                    corr = ${corr.toFixed(3)} — ${strength}
+                </div>
+                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
+            `;
+            gallery.appendChild(wrap);
+
+            const ctx = document.getElementById(id).getContext('2d');
+            _vizCharts[id] = new Chart(ctx, {
+                type: 'scatter',
+                data: {
+                    datasets: [{
+                        label: `${pair.x_col} vs ${pair.y_col}`,
+                        data:  pair.points,
+                        backgroundColor: colors[idx % colors.length],
+                        pointRadius: 3,
+                        pointHoverRadius: 5,
+                    }]
+                },
+                options: _vizOpts(`${pair.x_col} vs ${pair.y_col}`, true, pair.x_col, pair.y_col)
+            });
+        });
+    }
+
+    // ── Category Count Gallery ──
+    function renderCatGallery(data) {
+        const gallery = document.getElementById('catGallery');
+        if (!gallery) return;
+        gallery.innerHTML = '';
+
+        const vc   = data.value_counts ?? {};
+        const cols = Object.keys(vc);
+
+        if (!cols.length) {
+            gallery.innerHTML = '<p style="color:var(--text-dim)">No categorical columns found.</p>';
+            return;
+        }
+
+        const palette = ['rgba(124,77,255,0.65)', 'rgba(255,107,53,0.65)', 'rgba(0,229,255,0.65)',
+                         'rgba(255,215,64,0.65)',  'rgba(0,230,118,0.65)',  'rgba(255,82,82,0.65)'];
+
+        cols.forEach((col, idx) => {
+            const counts = vc[col];
+            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15);
+            const id     = `cat_${idx}_${Date.now()}`;
+
+            const wrap = document.createElement('div');
+            wrap.className = 'viz-item';
+            wrap.innerHTML = `
+                <div class="viz-item-title">Count — ${col} (top ${sorted.length})</div>
+                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
+            `;
+            gallery.appendChild(wrap);
+
+            const ctx = document.getElementById(id).getContext('2d');
+            _vizCharts[id] = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: sorted.map(e => e[0]),
+                    datasets: [{
+                        label: col,
+                        data:  sorted.map(e => e[1]),
+                        backgroundColor: palette[idx % palette.length],
+                        borderColor:     palette[idx % palette.length].replace('0.65','0.9'),
+                        borderWidth: 1,
+                        borderRadius: 3,
+                    }]
+                },
+                options: _vizOpts(`${col} counts`, false)
+            });
+        });
+    }
+
+    // ── Shared chart options for viz gallery ──
+    function _vizOpts(title, isScatter, xLabel, yLabel) {
+        const base = {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                title:  { display: false },
+            },
+            scales: {
+                x: {
+                    ticks: { color: '#7986a3', font: { size: 9 }, maxRotation: 45 },
+                    grid:  { color: 'rgba(37,45,61,0.4)' },
+                    title: isScatter && xLabel ? { display: true, text: xLabel, color: '#7986a3', font: { size: 9 } } : undefined,
+                },
+                y: {
+                    ticks: { color: '#7986a3', font: { size: 9 } },
+                    grid:  { color: 'rgba(37,45,61,0.4)' },
+                    title: isScatter && yLabel ? { display: true, text: yLabel, color: '#7986a3', font: { size: 9 } } : undefined,
+                }
+            },
+            animation: { duration: 600, easing: 'easeOutQuart' }
+        };
+        return base;
     }
 
     // ═══════════════════════════════════════════

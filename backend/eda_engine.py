@@ -5,7 +5,7 @@ from datetime import datetime
 
 
 # =====================================================
-# SAFE JSON CONVERSION (IMPROVED)
+# SAFE JSON CONVERSION
 # =====================================================
 def clean_json(obj):
     """Recursively clean object for JSON serialization"""
@@ -31,41 +31,45 @@ def clean_json(obj):
 
 
 # =====================================================
-# ✨ ADDON: DATA QUALITY SCORE CALCULATOR
+# DATA QUALITY SCORE CALCULATOR
 # =====================================================
 def calculate_data_quality_score(df, missing_handling_report, duplicates):
     """
-    Calculate an overall data quality score (0-100)
+    Calculate an overall data quality score (0-100).
+    Deducts points for: missing values, duplicates, constant columns.
     """
-    score = 100.0
+    score      = 100.0
     total_rows = len(df)
     total_cols = len(df.columns)
 
     if total_rows == 0:
         return 0.0
 
-    # Deduct for missing values
-    missing_pct = sum([v["missing_before"] for v in missing_handling_report.values()]) / (total_rows * total_cols) * 100
+    # Missing values - max 30pt deduction
+    total_cells   = total_rows * total_cols
+    total_missing = sum(v["missing_before"] for v in missing_handling_report.values())
+    missing_pct   = (total_missing / total_cells) * 100 if total_cells > 0 else 0
     score -= min(missing_pct, 30)
 
-    # Deduct for duplicates
+    # Duplicates - max 15pt deduction
     dup_pct = (duplicates / total_rows) * 100
-    score -= min(dup_pct, 15)
+    score  -= min(dup_pct, 15)
 
-    # Deduct for columns with single values
+    # Constant columns - 5pt each
     for col in df.columns:
         if df[col].nunique() == 1:
             score -= 5
 
-    return max(score, 0.0)
+    return round(max(score, 0.0), 2)
 
 
 # =====================================================
-# ✨ ADDON: ANOMALY DETECTION
+# ANOMALY DETECTION - Z-Score Method
 # =====================================================
 def detect_anomalies(df, numeric_cols):
     """
-    Detect potential anomalies in numeric columns
+    Detect anomalies using Z-score method (|Z| > 3).
+    Returns per-column counts and percentages.
     """
     anomalies = {}
 
@@ -76,23 +80,23 @@ def detect_anomalies(df, numeric_cols):
                 continue
 
             mean = series.mean()
-            std = series.std()
+            std  = series.std()
 
             if std == 0:
                 continue
 
-            # Z-score > 3 is considered anomalous
-            z_scores = np.abs((series - mean) / std)
-            anomalous_count = (z_scores > 3).sum()
+            z_scores        = np.abs((series - mean) / std)
+            anomalous_count = int((z_scores > 3).sum())
 
             if anomalous_count > 0:
                 anomalies[col] = {
-                    "anomalous_count": int(anomalous_count),
-                    "anomalous_pct": round((anomalous_count / len(series)) * 100, 2),
-                    "mean": round(float(mean), 4),
-                    "std": round(float(std), 4)
+                    "anomalous_count": anomalous_count,
+                    "anomalous_pct":   round((anomalous_count / len(series)) * 100, 2),
+                    "mean":            round(float(mean), 4),
+                    "std":             round(float(std),  4),
+                    "threshold":       3,
                 }
-        except:
+        except Exception:
             pass
 
     return anomalies
@@ -151,35 +155,29 @@ def try_parse_dates(df):
 
 
 # =====================================================
-# DETERMINE COLUMN CATEGORY (IMPROVED)
+# DETERMINE COLUMN CATEGORY
 # =====================================================
 def get_col_category(series):
     """
     Decide if a column should be treated as Numeric or Categorical.
     Handles mixed types, booleans, etc.
     """
-    # Check for boolean
     if series.dtype == bool:
         return "Categorical"
-
-    # Check for numeric types
     if pd.api.types.is_numeric_dtype(series):
         return "Numeric"
-
-    # Check if object column is actually numeric
     if series.dtype == "object":
         converted = pd.to_numeric(series, errors="coerce")
         if converted.notna().sum() > len(series) * 0.7:
             return "Numeric"
-
     return "Categorical"
 
 
 # =====================================================
-# CAPTURE FULL "BEFORE" SNAPSHOT (IMPROVED)
+# CAPTURE FULL "BEFORE" SNAPSHOT
 # =====================================================
 def capture_before_snapshot(df):
-    snapshot = {}
+    snapshot   = {}
     total_rows = len(df)
 
     for col in df.columns:
@@ -188,7 +186,6 @@ def capture_before_snapshot(df):
         fill_value    = None
         fill_strategy = "No Action Needed"
 
-        # ── Pre-compute fill value ──
         if col_category == "Numeric":
             num_series = pd.to_numeric(df[col], errors="coerce") \
                          if df[col].dtype == "object" else df[col]
@@ -210,13 +207,12 @@ def capture_before_snapshot(df):
                 else:
                     fill_strategy = "No mode found — cannot fill"
 
-        # Value counts BEFORE cleaning
         try:
             if df[col].dtype == "object":
                 vc_before = df[col].str.strip().value_counts(dropna=False).head(10).to_dict()
             else:
                 vc_before = df[col].value_counts(dropna=False).head(10).to_dict()
-        except:
+        except Exception:
             vc_before = {}
 
         vc_before = {str(k): int(v) for k, v in vc_before.items()}
@@ -235,65 +231,50 @@ def capture_before_snapshot(df):
 
 
 # =====================================================
-# HANDLE MISSING VALUES (IMPROVED) - FIXED
+# HANDLE MISSING VALUES - no inplace warnings
 # =====================================================
 def handle_missing_values(df):
     handling_report = {}
-
-    # ── Capture BEFORE state ──
     before_snapshot = capture_before_snapshot(df)
 
     for col in df.columns:
         missing_before = int(df[col].isnull().sum())
         method         = "No Missing"
 
-        # Convert object → numeric where appropriate
+        # Convert object to numeric where appropriate
         if df[col].dtype == "object":
             converted = pd.to_numeric(df[col], errors="coerce")
             if converted.notna().sum() > len(df) * 0.7:
                 df[col] = converted
 
-        # ══════════════════════════════════════════
-        # NUMERIC → fill with MEAN
-        # ══════════════════════════════════════════
+        # NUMERIC: fill with MEAN
         if pd.api.types.is_numeric_dtype(df[col]):
             if missing_before > 0:
                 mean_val = df[col].mean()
                 if not np.isnan(mean_val):
-                    fill_val = round(float(mean_val), 4)
-                    # ✨ FIXED: Use direct assignment instead of inplace
-                    df[col] = df[col].fillna(fill_val)
-                    method = f"Filled with Mean ({fill_val})"
+                    fill_val  = round(float(mean_val), 4)
+                    df[col]   = df[col].fillna(fill_val)
+                    method    = f"Filled with Mean ({fill_val})"
                 else:
                     method = "Mean is NaN — Left Empty"
 
-        # ══════════════════════════════════════════
-        # CATEGORICAL (STRING) → strip + fill with MODE
-        # ══════════════════════════════════════════
+        # CATEGORICAL: strip whitespace then fill with MODE
         elif df[col].dtype == "object":
-            # Step 1: Remove leading/trailing spaces
             df[col] = df[col].str.strip()
-
             if missing_before > 0:
-                # Step 2: Find most frequent value
                 mode_series = df[col].mode(dropna=True)
                 if len(mode_series) > 0:
                     mode_value = mode_series[0]
-                    # ✨ FIXED: Use direct assignment instead of inplace
-                    df[col] = df[col].fillna(mode_value)
-                    method = f"Filled with Mode ('{mode_value}')"
+                    df[col]    = df[col].fillna(mode_value)
+                    method     = f"Filled with Mode ('{mode_value}')"
                 else:
                     method = "No Mode Found — Left Empty"
 
         missing_after = int(df[col].isnull().sum())
 
-        # Value counts AFTER cleaning
         try:
-            if df[col].dtype == "object":
-                vc_after = df[col].value_counts(dropna=False).head(10).to_dict()
-            else:
-                vc_after = df[col].value_counts(dropna=False).head(10).to_dict()
-        except:
+            vc_after = df[col].value_counts(dropna=False).head(10).to_dict()
+        except Exception:
             vc_after = {}
 
         vc_after = {str(k): int(v) for k, v in vc_after.items()}
@@ -314,17 +295,22 @@ def handle_missing_values(df):
 
 
 # =====================================================
-# OUTLIER DETECTION — IQR Method
+# OUTLIER DETECTION - IQR Method
 # =====================================================
 def detect_outliers(df, numeric_cols):
+    """
+    Detect outliers using IQR method.
+    Points outside [Q1-1.5*IQR, Q3+1.5*IQR] are outliers.
+    As used in: sns.boxplot(x=df['Price']) - same boundaries.
+    """
     outlier_report = {}
     for col in numeric_cols:
         series = df[col].dropna()
         if len(series) < 4:
             continue
-        Q1  = series.quantile(0.25)
-        Q3  = series.quantile(0.75)
-        IQR = Q3 - Q1
+        Q1         = series.quantile(0.25)
+        Q3         = series.quantile(0.75)
+        IQR        = Q3 - Q1
         lower      = Q1 - 1.5 * IQR
         upper      = Q3 + 1.5 * IQR
         n_outliers = int(((series < lower) | (series > upper)).sum())
@@ -340,42 +326,150 @@ def detect_outliers(df, numeric_cols):
 
 
 # =====================================================
-# STATISTICAL SUMMARY
+# BOXPLOT DATA - per numeric column (for Chart.js)
+# =====================================================
+def compute_boxplot_data(df, numeric_cols):
+    """
+    Compute full whisker/box/outlier data for Chart.js boxplots.
+    Equivalent to seaborn's sns.boxplot() boundaries.
+    """
+    boxplots = {}
+    for col in numeric_cols:
+        try:
+            series = df[col].dropna()
+            if len(series) < 4:
+                continue
+            Q1    = float(series.quantile(0.25))
+            Q3    = float(series.quantile(0.75))
+            IQR   = Q3 - Q1
+            lower = Q1 - 1.5 * IQR
+            upper = Q3 + 1.5 * IQR
+
+            # Whisker tips = innermost non-outlier points
+            whisker_lo  = float(series[series >= lower].min())
+            whisker_hi  = float(series[series <= upper].max())
+            outlier_pts = series[(series < lower) | (series > upper)].tolist()
+
+            boxplots[col] = {
+                "min":      round(whisker_lo, 4),
+                "q1":       round(Q1, 4),
+                "median":   round(float(series.median()), 4),
+                "mean":     round(float(series.mean()), 4),
+                "q3":       round(Q3, 4),
+                "max":      round(whisker_hi, 4),
+                "outliers": [round(float(v), 4) for v in outlier_pts[:100]],
+            }
+        except Exception:
+            pass
+    return boxplots
+
+
+# =====================================================
+# SCATTER PAIRS - top correlated pairs (for Chart.js)
+# =====================================================
+def compute_scatter_pairs(df, numeric_cols, correlation, top_n=4):
+    """
+    Find the top-N correlated column pairs and return sampled data points.
+    Equivalent to: sns.scatterplot(x='ColumnA', y='ColumnB', data=df)
+    """
+    if len(numeric_cols) < 2:
+        return []
+
+    pairs = []
+    seen  = set()
+
+    corr_pairs = []
+    for i, c1 in enumerate(numeric_cols):
+        for c2 in numeric_cols[i + 1:]:
+            val = correlation.get(c1, {}).get(c2, 0) or 0
+            corr_pairs.append((abs(float(val)), c1, c2, float(val)))
+
+    corr_pairs.sort(reverse=True)
+
+    for _, c1, c2, val in corr_pairs[:top_n]:
+        key = f"{c1}|{c2}"
+        if key in seen:
+            continue
+        seen.add(key)
+        pts = df[[c1, c2]].dropna().head(300)
+        pairs.append({
+            "x_col":  c1,
+            "y_col":  c2,
+            "corr":   round(val, 4),
+            "points": [
+                {"x": round(float(r[c1]), 4), "y": round(float(r[c2]), 4)}
+                for _, r in pts.iterrows()
+            ],
+        })
+
+    return pairs
+
+
+# =====================================================
+# STATISTICAL SUMMARY - extended
 # =====================================================
 def statistical_summary(df, numeric_cols):
+    """
+    Extended descriptive statistics per numeric column.
+    Equivalent to df.describe() plus skewness, kurtosis,
+    variance, range, and coefficient of variation (CV).
+    """
     if not numeric_cols:
         return {}
 
     summary = {}
     for col in numeric_cols:
         try:
-            s = df[col]
+            s        = df[col]
+            mean_val = float(s.mean())
+            std_val  = float(s.std())
+            min_val  = float(s.min())
+            max_val  = float(s.max())
+
             summary[col] = {
-                "mean":     round(float(s.mean()), 4),
-                "median":   round(float(s.median()), 4),
-                "std":      round(float(s.std()), 4),
-                "min":      round(float(s.min()), 4),
-                "max":      round(float(s.max()), 4),
+                "mean":     round(mean_val,              4),
+                "median":   round(float(s.median()),     4),
+                "std":      round(std_val,               4),
+                "variance": round(float(s.var()),        4),
+                "min":      round(min_val,               4),
+                "max":      round(max_val,               4),
+                "range":    round(max_val - min_val,     4),
                 "25%":      round(float(s.quantile(0.25)), 4),
                 "75%":      round(float(s.quantile(0.75)), 4),
-                "skewness": round(float(s.skew()), 4),
-                "kurtosis": round(float(s.kurtosis()), 4),
+                "skewness": round(float(s.skew()),       4),
+                "kurtosis": round(float(s.kurtosis()),   4),
+                "cv":       (
+                    round(abs(std_val / mean_val) * 100, 2)
+                    if mean_val != 0 else None
+                ),
             }
         except Exception as e:
             print(f"Error computing stats for {col}: {e}")
-            pass
+
     return summary
 
 
 # =====================================================
-# SMART INSIGHTS GENERATOR (IMPROVED)
+# SMART INSIGHTS GENERATOR
 # =====================================================
-def generate_insights(df, numeric_cols, categorical_cols, datetime_cols,
-                       handling_report, outlier_report, duplicates, date_format_map):
+def generate_insights(
+    df, numeric_cols, categorical_cols, datetime_cols,
+    handling_report, outlier_report, duplicates, date_format_map,
+    anomalies=None, quality_score=None,
+):
     insights = []
     rows, cols = df.shape
 
     insights.append(f"📊 Dataset: {rows:,} rows × {cols} columns")
+
+    if quality_score is not None:
+        grade = (
+            "A" if quality_score >= 90
+            else "B" if quality_score >= 75
+            else "C" if quality_score >= 60
+            else "D"
+        )
+        insights.append(f"🏅 Data Quality Score: {quality_score:.1f}/100 (Grade {grade})")
 
     if numeric_cols:
         num_str = ", ".join(numeric_cols[:5])
@@ -403,28 +497,44 @@ def generate_insights(df, numeric_cols, categorical_cols, datetime_cols,
     missing_cols = [(c, v["missing_before"]) for c, v in handling_report.items() if v["missing_before"] > 0]
     if missing_cols:
         worst = max(missing_cols, key=lambda x: x[1])
-        insights.append(f"⚠️ {len(missing_cols)} column(s) had missing values (max: {worst[0]} with {worst[1]:,})")
+        insights.append(
+            f"⚠️ {len(missing_cols)} column(s) had missing values "
+            f"(max: '{worst[0]}' with {worst[1]:,})"
+        )
     else:
         insights.append("✔ Dataset is clean — no missing values!")
 
     if outlier_report:
         outlier_cols = [c for c, v in outlier_report.items() if v["outliers_count"] > 0]
         if outlier_cols:
-            insights.append(f"⚠️ Outliers detected in {len(outlier_cols)} numeric column(s)")
+            worst_out = max(outlier_cols, key=lambda c: outlier_report[c]["outliers_count"])
+            insights.append(
+                f"⚠️ Outliers (IQR) in {len(outlier_cols)} column(s) "
+                f"— worst: '{worst_out}' ({outlier_report[worst_out]['outliers_count']:,} pts)"
+            )
+
+    if anomalies:
+        anom_cols = list(anomalies.keys())
+        insights.append(
+            f"🔍 Z-score anomalies in {len(anom_cols)} column(s): "
+            f"{', '.join(anom_cols[:4])}"
+        )
 
     for col in numeric_cols:
         try:
             skew = float(df[col].skew())
             if abs(skew) > 1.5:
-                direction = "right (positive skew)" if skew > 0 else "left (negative skew)"
-                insights.append(f"↗️ '{col}' is heavily skewed {direction}")
-        except:
+                direction = "right (+)" if skew > 0 else "left (−)"
+                insights.append(f"↗️ '{col}' is heavily skewed {direction} — skew={skew:.2f}")
+        except Exception:
             pass
 
     for col in categorical_cols:
         n_unique = df[col].nunique()
         if n_unique > rows * 0.8 and rows > 0:
-            insights.append(f"🔑 '{col}' has very high cardinality ({n_unique} unique) — likely an ID column")
+            insights.append(
+                f"🔑 '{col}' has very high cardinality ({n_unique:,} unique) — likely an ID column"
+            )
 
     for col in df.columns:
         if df[col].nunique() == 1:
@@ -434,89 +544,112 @@ def generate_insights(df, numeric_cols, categorical_cols, datetime_cols,
 
 
 # =====================================================
-# MAIN EDA FUNCTION (IMPROVED)
+# MAIN EDA FUNCTION - v2.0 COMPLETE
 # =====================================================
 def perform_eda(df):
     """
-    Perform complete EDA on a DataFrame
-    Returns JSON-safe dictionary
-    """
+    Complete EDA pipeline on a DataFrame.
 
-    # Validate input
+    Steps performed:
+      1.  Date column detection & parsing
+      2.  Missing value handling (mean for numeric, mode for categorical)
+      3.  Column type classification
+      4.  Extended statistical summary (mean, std, skew, kurtosis, CV...)
+      5.  Outlier detection via IQR method (same as sns.boxplot boundaries)
+      6.  Value counts for categorical columns (top 50)
+      7.  Histograms for numeric columns (20 bins)
+      8.  Pearson correlation matrix
+      9.  Duplicate row detection
+      10. Dataset preview (first 10 rows)
+      11. Boxplot data per numeric column (for Chart.js rendering)
+      12. Scatter pair data for top-4 correlated pairs
+      13. Overall data quality score (0-100, graded A-D)
+      14. Anomaly detection via Z-score (|Z| > 3)
+      15. Smart auto-insights generation
+
+    Returns a JSON-safe dictionary.
+    """
     if df is None or len(df) == 0:
         return {"error": "Empty DataFrame"}
 
-    df = df.copy()
+    df            = df.copy()
     rows, columns = df.shape
 
-    # ── Raw df.info() ──
+    # df.info() as string
     buffer = StringIO()
     df.info(buf=buffer)
     info_string = buffer.getvalue()
 
     nunique_data = df.nunique().to_dict()
 
-    # Step 1 — Date Detection
+    # Step 1 - Date Detection
     df, detected_dates, date_format_map = try_parse_dates(df)
 
-    # Step 2 — Missing Value Handling
+    # Step 2 - Missing Value Handling
     df, handling_report, before_snapshot = handle_missing_values(df)
 
-    # Step 3 — Column Types
+    # Step 3 - Column Types (after cleaning)
     numeric_cols     = df.select_dtypes(include=np.number).columns.tolist()
     categorical_cols = df.select_dtypes(include="object").columns.tolist()
     datetime_cols    = df.select_dtypes(include="datetime").columns.tolist()
 
-    # Step 4 — Statistical Summary
+    # Step 4 - Extended Statistical Summary
     stats = statistical_summary(df, numeric_cols)
 
-    # Step 5 — Outlier Detection
+    # Step 5 - Outlier Detection (IQR)
     outlier_report = detect_outliers(df, numeric_cols)
 
-    # Step 6 — Value Counts
+    # Step 6 - Value Counts
     value_counts = {}
     for col in categorical_cols:
         try:
             value_counts[col] = df[col].astype(str).value_counts().head(50).to_dict()
-        except:
+        except Exception:
             value_counts[col] = {}
 
-    # Step 7 — Histograms (for numeric columns)
+    # Step 7 - Histograms (20 bins)
     histograms = {}
     for col in numeric_cols:
         values = df[col].dropna()
         if len(values) > 0:
             counts, bins = np.histogram(values, bins=20)
             histograms[col] = {
-                "bins": bins[:-1].tolist(),
-                "counts": counts.tolist()
+                "bins":   bins[:-1].tolist(),
+                "counts": counts.tolist(),
             }
 
-    # Step 8 — Correlation
+    # Step 8 - Correlation Matrix
     correlation = {}
     numeric_df  = df.select_dtypes(include=np.number)
     if len(numeric_df.columns) >= 2:
         correlation = numeric_df.corr().fillna(0).to_dict()
 
-    # Step 9 — Duplicates
+    # Step 9 - Duplicates
     duplicates = int(df.duplicated().sum())
 
-    # Step 10 — Preview (first 10 rows)
+    # Step 10 - Preview
     preview = df.head(10).to_dict(orient="records")
 
-    # Step 11 — Insights
-    insights = generate_insights(
-        df, numeric_cols, categorical_cols, datetime_cols,
-        handling_report, outlier_report, duplicates, date_format_map
-    )
+    # Step 11 - Boxplot Data
+    boxplots = compute_boxplot_data(df, numeric_cols)
 
-    # ✨ ADDON: Step 12 — Data Quality Score
+    # Step 12 - Scatter Pairs
+    scatter_pairs = compute_scatter_pairs(df, numeric_cols, correlation, top_n=4)
+
+    # Step 13 - Data Quality Score
     quality_score = calculate_data_quality_score(df, handling_report, duplicates)
 
-    # ✨ ADDON: Step 13 — Anomaly Detection
+    # Step 14 - Anomaly Detection
     anomalies = detect_anomalies(df, numeric_cols)
 
-    # ── Final response ──
+    # Step 15 - Smart Insights
+    insights = generate_insights(
+        df, numeric_cols, categorical_cols, datetime_cols,
+        handling_report, outlier_report, duplicates, date_format_map,
+        anomalies=anomalies,
+        quality_score=quality_score,
+    )
+
     result = {
         "overview": {
             "rows":                rows,
@@ -526,16 +659,15 @@ def perform_eda(df):
             "datetime_columns":    datetime_cols,
             "date_formats":        date_format_map,
         },
-
         "dataset_info":             info_string,
         "nunique":                  nunique_data,
         "missing_handling_process": handling_report,
 
         "data_quality": {
-            "duplicates": duplicates,
-            "outliers":   outlier_report,
+            "duplicates":    duplicates,
+            "outliers":      outlier_report,
             "quality_score": quality_score,
-            "anomalies": anomalies,
+            "anomalies":     anomalies,
         },
 
         "statistics":   stats,
@@ -543,14 +675,16 @@ def perform_eda(df):
         "preview":      preview,
 
         "visualization": {
-            "histograms": histograms
+            "histograms":    histograms,
+            "boxplots":      boxplots,       # NEW: for boxplot charts
+            "scatter_pairs": scatter_pairs,  # NEW: for scatter charts
         },
 
         "advanced_visualization": {
-            "correlation": correlation
+            "correlation": correlation,
         },
 
-        "insights": insights,
+        "insights":     insights,
         "generated_at": datetime.now().isoformat(),
     }
 

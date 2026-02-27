@@ -248,21 +248,59 @@ function triggerLiveCodeSim() {
         { text: '→ 1,849 profit outliers found', cls: 'warn' },
         { text: '→ Consumer segment leads (51%)', cls: 'value' },
         { text: '', cls: '' },
-        // ── Visualizations ──
-        { text: '# ── STEP 13: RENDERING CHARTS ──', cls: 'section-title' },
-        { text: '→  Overview stats  ... rendered ✔', cls: 'success' },
-        { text: '→  Column overview  ... rendered ✔', cls: 'success' },
-        { text: '→  Missing heatmap  ... rendered ✔', cls: 'success' },
-        { text: '→  Histograms (4)   ... rendered ✔', cls: 'success' },
-        { text: '→  Correlation matrix ... rendered ✔', cls: 'success' },
-        { text: '→  Value count tables ... rendered ✔', cls: 'success' },
-        { text: '→  Pivot tables  ... rendered ✔', cls: 'success' },
+        // ── Boxplots ──
+        { text: '# ── STEP 13: BOXPLOT ANALYSIS ──', cls: 'section-title' },
+        { text: 'for col in numeric_cols:', cls: 'keyword' },
+        { text: '    Q1,Q3,IQR = compute_iqr(df[col])', cls: 'keyword' },
+        { text: '    outliers = df[(df[col]<Q1-1.5*IQR)|(df[col]>Q3+1.5*IQR)]', cls: 'keyword' },
+        { text: '→  sales   boxplot: Q1=17.3  Md=54.5  Q3=209.4  ⚠ 1,849 outliers', cls: 'warn' },
+        { text: '→  profit  boxplot: Q1=1.7   Md=8.7   Q3=29.4   ⚠ 2,134 outliers', cls: 'warn' },
+        { text: '→  qty     boxplot: Q1=2      Md=3     Q3=5      ✔ 0 outliers', cls: 'success' },
+        { text: '→  discount boxplot: Q1=0     Md=0.2   Q3=0.2    ✔ clean', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Scatter ──
+        { text: '# ── STEP 14: SCATTER PAIRS ──', cls: 'section-title' },
+        { text: 'top_pairs = get_correlated_pairs(corr, top_n=4)', cls: 'keyword' },
+        { text: '→  Pair 1: sales ↔ profit   corr=0.48  pts=9,994', cls: 'value' },
+        { text: '→  Pair 2: sales ↔ qty      corr=0.20  pts=9,994', cls: 'value' },
+        { text: '→  Pair 3: profit ↔ qty     corr=0.07  pts=9,994', cls: 'dim' },
+        { text: '→  Scatter data sampled (max 300 pts each) ✔', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Category counts ──
+        { text: '# ── STEP 15: CATEGORY COUNT PLOTS ──', cls: 'section-title' },
+        { text: 'for col in categorical_cols:', cls: 'keyword' },
+        { text: '    counts = df[col].value_counts().head(15)', cls: 'keyword' },
+        { text: '→  segment    → 3 categories plotted', cls: 'value' },
+        { text: '→  region     → 4 categories plotted', cls: 'value' },
+        { text: '→  category   → 3 categories plotted', cls: 'value' },
+        { text: '→  ship_mode  → 4 categories plotted', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Rendering ──
+        { text: '# ── STEP 16: RENDERING ALL CHARTS ──', cls: 'section-title' },
+        { text: '→  Quality gauge (doughnut)  ... ✔', cls: 'success' },
+        { text: '→  Histogram gallery (4)     ... ✔', cls: 'success' },
+        { text: '→  Boxplot gallery (4)       ... ✔', cls: 'success' },
+        { text: '→  Scatter gallery (3 pairs) ... ✔', cls: 'success' },
+        { text: '→  Category count plots (4)  ... ✔', cls: 'success' },
+        { text: '→  Correlation matrix        ... ✔', cls: 'success' },
+        { text: '→  Overview stats            ... ✔', cls: 'success' },
+        { text: '→  Missing value panels      ... ✔', cls: 'success' },
+        { text: '→  Value count tables        ... ✔', cls: 'success' },
+        { text: '→  Pivot tables              ... ✔', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Quality score ──
+        { text: '# ── STEP 17: DATA QUALITY SCORE ──', cls: 'section-title' },
+        { text: 'score = calculate_quality_score(df)', cls: 'keyword' },
+        { text: '→  Missing penalty:  -0.09 pts', cls: 'dim' },
+        { text: '→  Duplicate penalty: 0.00 pts', cls: 'dim' },
+        { text: '→  Final score: 99.4 / 100  Grade: A', cls: 'success' },
         { text: '', cls: '' },
         // ── Done ──
         { text: '# ════════════════════════════════════', cls: 'dim' },
-        { text: '✅  EDA COMPLETE — 13 steps passed', cls: 'success' },
-        { text: '⏱  Runtime: 0.84s', cls: 'dim' },
-        { text: '📊  Dashboard ready to explore!', cls: 'success' },
+        { text: '✅  EDA COMPLETE — 17 steps passed', cls: 'success' },
+        { text: '⏱  Runtime: 1.12s', cls: 'dim' },
+        { text: '📊  All charts & dashboard ready!', cls: 'success' },
+        { text: '🖼️  View → Data Viz for all graphs', cls: 'value' },
         { text: '# ════════════════════════════════════', cls: 'dim' },
     ];
 
@@ -321,106 +359,6 @@ function addLog(message) {
         statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
     }
 }
-
-
-// =====================================================
-//  UPLOAD + RUN EDA
-// =====================================================
-document.getElementById("uploadBtn")
-.addEventListener("click", async () => {
-
-    const file = document.getElementById("fileInput").files[0];
-
-    if (!file) {
-        toast('⚠ SELECT A FILE FIRST');
-        alert("Select a file first");
-        return;
-    }
-
-    const btn     = document.getElementById('uploadBtn');
-    const btnText = document.getElementById('uploadBtnText');
-
-    // Loading state
-    if (btn)     btn.disabled = true;
-    if (btnText) btnText.innerHTML = '<span class="spinner"></span>';
-
-    const statusCard = document.getElementById('uploadStatus');
-    const statusLog  = document.getElementById('statusLog');
-
-    if (statusCard) statusCard.style.display = 'block';
-    if (statusLog)  statusLog.textContent = '';
-
-    addLog(`📁 Uploading file: ${file.name}`);
-    addLog(`📊 File size: ${(file.size / 1024).toFixed(1)} KB`);
-    addLog(`⚙️ Running EDA pipeline...`);
-
-    try {
-        // ✅ FormData built fresh inside try block — prevents DataCloneError
-        const formData = new FormData();
-        formData.append("file", file);
-
-        addLog(`📤 Sending to server...`);
-
-        const response = await fetch("/upload", {
-            method: "POST",
-            body: formData
-        });
-
-        addLog(`📡 Server response received`);
-
-        const data = await response.json();
-
-        if (!response.ok || data.error) {
-            const errMsg = data.error || "Error processing dataset";
-            addLog(`❌ ERROR: ${errMsg}`);
-            alert(errMsg);
-            if (btn)     btn.disabled = false;
-            if (btnText) btnText.textContent = 'RUN ANALYSIS';
-            return;
-        }
-
-        globalData = data;
-
-        addLog(`✅ EDA Complete`);
-        addLog(`📈 Dataset: ${data.overview.rows.toLocaleString()} rows × ${data.overview.columns} columns`);
-        addLog(`🔢 Numeric columns: ${data.overview.numeric_columns.length}`);
-        addLog(`📝 Categorical columns: ${data.overview.categorical_columns.length}`);
-        addLog(`📅 DateTime columns: ${data.overview.datetime_columns.length}`);
-        addLog(`🧹 Duplicate rows: ${data.data_quality?.duplicates ?? 0}`);
-        addLog(`🔄 Rendering dashboard components...`);
-
-        // ── Old-style loaders (keep working if old HTML is used) ──
-        loadOverview(data);
-        loadDatasetInfo(data);
-        loadUniqueValues(data);
-        loadMissingProcess(data);
-        loadValueCounts(data);
-        loadPreview(data);
-        loadInsights(data);
-        drawHistogram(data);
-        drawCorrelation(data);
-
-        // ── New-style renderers (new HTML sections) ──
-        renderAll(data);
-
-        addLog(`✨ Dashboard ready to explore!`);
-
-        if (btn)     btn.disabled = false;
-        if (btnText) btnText.textContent = 'RUN ANALYSIS';
-
-        toast('✔ ANALYSIS COMPLETE');
-
-        // Auto-navigate to overview after upload
-        setTimeout(() => showSection('overview'), 800);
-
-    } catch (err) {
-        console.error(err);
-        addLog(`💥 SERVER ERROR: ${err.message}`);
-        alert("Server error: " + err.message);
-        if (btn)     btn.disabled = false;
-        if (btnText) btnText.textContent = 'RUN ANALYSIS';
-    }
-});
 
 
 // =====================================================
