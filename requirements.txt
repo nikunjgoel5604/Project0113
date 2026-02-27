@@ -5,3 +5,5 @@ numpy
 jinja2
 python-multipart
 openpyxl
+gunicorn
+matplotlib

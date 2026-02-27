@@ -142,111 +142,148 @@ th {
     margin-bottom: 6px;
 }
 
-/* ✨ ANIMATED PROCESS INDICATOR (NEW) */
-.code-panel-process-indicator {
-    position: absolute;
-    bottom: 20px;
-    right: 20px;
-    width: 80px;
-    height: 80px;
-    display: none;
+/* ================= LIVE CODE SIMULATION BUTTON ================= */
+.sim-btn-wrap {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px 0 16px;
+    flex-shrink: 0;
+}
+
+.sim-btn {
+    position: relative;
+    width: 148px;
+    height: 148px;
+    background: transparent;
+    border: none;
+    border-radius: 50%;
+    cursor: pointer;
+    padding: 0;
+    display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 10;
+    outline: none;
 }
 
-.code-panel-process-indicator.active {
-    display: flex;
+.sim-btn:hover .sim-ring {
+    stroke-opacity: 0.9;
+    filter: drop-shadow(0 0 6px #00e5ff);
 }
 
-.process-circle-outer {
+/* SVG orbits */
+.sim-orbit-svg {
     position: absolute;
-    width: 80px;
-    height: 80px;
-    border: 3px solid transparent;
-    border-top: 3px solid #00e5ff;
-    border-right: 3px solid #7c4dff;
-    border-radius: 50%;
-    animation: spin-process 2s linear infinite;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    overflow: visible;
 }
 
-.process-circle-middle {
-    position: absolute;
-    width: 60px;
-    height: 60px;
-    border: 2px solid transparent;
-    border-top: 2px solid #7c4dff;
-    border-left: 2px solid #ff6b35;
-    border-radius: 50%;
-    animation: spin-process-reverse 3s linear infinite;
+/* Rings */
+.sim-ring {
+    fill: none;
+    stroke-width: 1.5px;
+    stroke-opacity: 0.45;
+    stroke-dasharray: 8 6;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
 }
 
-.process-circle-inner {
-    position: absolute;
-    width: 40px;
-    height: 40px;
-    border: 2px solid transparent;
-    border-bottom: 2px solid #00e5ff;
-    border-left: 2px solid #7c4dff;
-    border-radius: 50%;
-    animation: spin-process 1.5s linear infinite;
+.sim-ring-1 {
+    stroke: #00e5ff;
+    stroke-dasharray: 10 5;
+    animation: sim-spin-cw 10s linear infinite;
 }
 
-.process-circle-center {
-    position: absolute;
-    width: 12px;
-    height: 12px;
-    background: #00e5ff;
-    border-radius: 50%;
-    animation: pulse-process 1s ease-in-out infinite;
-    box-shadow: 0 0 10px #00e5ff, 0 0 20px rgba(0,229,255,0.5);
+.sim-ring-2 {
+    stroke: #7c4dff;
+    stroke-dasharray: 8 7;
+    animation: sim-spin-ccw 7s linear infinite;
 }
 
-.process-text {
-    position: absolute;
-    bottom: -25px;
-    left: 50%;
-    transform: translateX(-50%);
-    font-size: 10px;
-    color: #00e5ff;
-    white-space: nowrap;
-    animation: blink-text 1.5s ease-in-out infinite;
+.sim-ring-3 {
+    stroke: #ff6b35;
+    stroke-dasharray: 6 8;
+    animation: sim-spin-cw 5s linear infinite;
+}
+
+/* Orbiting dots */
+.sim-dot {
+    fill: #00e5ff;
+    opacity: 0.85;
+}
+
+.sim-dot-a1, .sim-dot-a2, .sim-dot-a3, .sim-dot-a4 {
+    fill: #00e5ff;
+    transform-origin: 80px 80px;
+    animation: sim-spin-cw 10s linear infinite;
+}
+.sim-dot-a2 { animation-delay: -2.5s; }
+.sim-dot-a3 { animation-delay: -5s; }
+.sim-dot-a4 { animation-delay: -7.5s; }
+
+.sim-dot-b1, .sim-dot-b2, .sim-dot-b3, .sim-dot-b4 {
+    fill: #7c4dff;
+    transform-origin: 80px 80px;
+    animation: sim-spin-ccw 7s linear infinite;
+}
+.sim-dot-b2 { animation-delay: -1.75s; }
+.sim-dot-b3 { animation-delay: -3.5s; }
+.sim-dot-b4 { animation-delay: -5.25s; }
+
+.sim-dot-c1, .sim-dot-c2, .sim-dot-c3, .sim-dot-c4 {
+    fill: #ff6b35;
+    transform-origin: 80px 80px;
+    animation: sim-spin-cw 5s linear infinite;
+}
+.sim-dot-c2 { animation-delay: -1.25s; }
+.sim-dot-c3 { animation-delay: -2.5s; }
+.sim-dot-c4 { animation-delay: -3.75s; }
+
+/* Center label */
+.sim-label {
+    position: relative;
+    z-index: 2;
     font-family: 'Space Mono', monospace;
+    font-size: 9.5px;
+    color: #b0bec5;
+    text-align: center;
+    line-height: 1.5;
+    pointer-events: none;
+    text-shadow: 0 0 8px rgba(0,229,255,0.3);
+    transition: color 0.3s;
 }
 
-.process-glow {
+.sim-btn:hover .sim-label {
+    color: #00e5ff;
+    text-shadow: 0 0 12px rgba(0,229,255,0.7);
+}
+
+/* Center glow pulse */
+.sim-glow {
     position: absolute;
-    width: 100px;
-    height: 100px;
+    width: 36px;
+    height: 36px;
     border-radius: 50%;
-    background: radial-gradient(circle, rgba(0,229,255,0.1) 0%, rgba(0,229,255,0) 70%);
-    animation: glow-pulse 2s ease-in-out infinite;
-    z-index: -1;
+    background: radial-gradient(circle, rgba(0,229,255,0.18) 0%, rgba(0,229,255,0) 70%);
+    animation: sim-glow-pulse 2s ease-in-out infinite;
+    z-index: 1;
 }
 
-@keyframes spin-process {
-    0% { transform: rotate(0deg); }
-    100% { transform: rotate(360deg); }
+/* Keyframes */
+@keyframes sim-spin-cw {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
 }
 
-@keyframes spin-process-reverse {
-    0% { transform: rotate(360deg); }
-    100% { transform: rotate(0deg); }
+@keyframes sim-spin-ccw {
+    from { transform: rotate(360deg); }
+    to   { transform: rotate(0deg); }
 }
 
-@keyframes pulse-process {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.3); opacity: 0.7; }
-}
-
-@keyframes blink-text {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-}
-
-@keyframes glow-pulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.2); opacity: 0.5; }
+@keyframes sim-glow-pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50%       { opacity: 0.5; transform: scale(1.4); }
 }
 
 /* ================= RESPONSIVE ================= */
@@ -260,67 +297,10 @@ th {
         grid-template-columns: 1fr;
     }
 
-    .code-panel-process-indicator {
-        width: 60px;
-        height: 60px;
-        bottom: 15px;
-        right: 15px;
-    }
-
-    .process-circle-outer {
-        width: 60px;
-        height: 60px;
-        border-width: 2px;
-    }
-
-    .process-circle-middle {
-        width: 45px;
-        height: 45px;
-        border-width: 1.5px;
-    }
-
-    .process-circle-inner {
-        width: 30px;
-        height: 30px;
-        border-width: 1.5px;
-    }
-
-    .process-circle-center {
-        width: 10px;
-        height: 10px;
-    }
-
-    .process-text {
-        bottom: -22px;
-        font-size: 9px;
-    }
+    .sim-btn { width: 110px; height: 110px; }
+    .sim-label { font-size: 8px; }
 }
 
 @media (max-width: 600px) {
-    .code-panel-process-indicator {
-        width: 50px;
-        height: 50px;
-        bottom: 12px;
-        right: 12px;
-    }
-
-    .process-circle-outer {
-        width: 50px;
-        height: 50px;
-    }
-
-    .process-circle-middle {
-        width: 38px;
-        height: 38px;
-    }
-
-    .process-circle-inner {
-        width: 26px;
-        height: 26px;
-    }
-
-    .process-circle-center {
-        width: 8px;
-        height: 8px;
-    }
+    .sim-btn { width: 90px; height: 90px; }
 }

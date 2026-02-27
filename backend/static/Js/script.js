@@ -10,21 +10,6 @@ let corrChart    = null;
 let globalData       = null;
 let activeChartType  = 'bar';
 
-// ✨ ANIMATED PROCESS INDICATOR (NEW)
-const processIndicator = document.getElementById('processIndicator');
-
-function showProcessIndicator() {
-    if (processIndicator) {
-        processIndicator.classList.add('active');
-    }
-}
-
-function hideProcessIndicator() {
-    if (processIndicator) {
-        processIndicator.classList.remove('active');
-    }
-}
-
 
 // =====================================================
 //  NAVIGATION (sidebar section switching)
@@ -113,19 +98,228 @@ function ts() {
 
 
 // =====================================================
-//  LIVE CODE DISPLAY (NEW!)
+//  CODE PANEL OPEN / CLOSE
+// =====================================================
+function openCodePanel() {
+    const shell = document.querySelector('.shell');
+    const fab   = document.getElementById('simFab');
+    if (shell) shell.classList.add('panel-open');
+    if (fab)   fab.classList.add('hidden');
+}
+
+function closeCodePanel() {
+    const shell = document.querySelector('.shell');
+    const fab   = document.getElementById('simFab');
+    if (shell) shell.classList.remove('panel-open');
+    if (fab)   fab.classList.remove('hidden');
+    // Show sim button inside panel again
+    const simWrap = document.getElementById('simBtnWrap');
+    if (simWrap) simWrap.style.display = 'flex';
+}
+
+
+// =====================================================
+//  FULL EDA SIMULATION
+// =====================================================
+let _simInterval = null;
+
+function triggerLiveCodeSim() {
+    const simWrap  = document.getElementById('simBtnWrap');
+    const contentEl = document.getElementById('codePanelContent');
+    if (!contentEl) return;
+
+    // Clear any running sim
+    if (_simInterval) clearInterval(_simInterval);
+
+    // Hide the inner "run again" button while running
+    if (simWrap) simWrap.style.display = 'none';
+    contentEl.innerHTML = '';
+
+    // ── Full EDA simulation script ──
+    const script = [
+        // ── Import ──
+        { text: '# ═══════════════════════════════════', cls: 'dim' },
+        { text: '#  EDA PIPELINE  v2.0', cls: 'dim' },
+        { text: '# ═══════════════════════════════════', cls: 'dim' },
+        { text: '', cls: '' },
+        { text: 'import pandas as pd', cls: 'keyword' },
+        { text: 'import numpy as np', cls: 'keyword' },
+        { text: 'from scipy import stats', cls: 'keyword' },
+        { text: 'import warnings', cls: 'keyword' },
+        { text: 'warnings.filterwarnings("ignore")', cls: 'dim' },
+        { text: '', cls: '' },
+        // ── Load ──
+        { text: '# ── STEP 1: LOAD DATASET ──', cls: 'section-title' },
+        { text: 'df = pd.read_csv("dataset.csv")', cls: 'value' },
+        { text: 'print(f"Shape: {df.shape}")', cls: 'keyword' },
+        { text: '→  Shape: (15,420 × 18)', cls: 'success' },
+        { text: 'print(df.dtypes)', cls: 'keyword' },
+        { text: '→  int64: 7  float64: 4  object: 7', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Dates ──
+        { text: '# ── STEP 2: DATE DETECTION ──', cls: 'section-title' },
+        { text: 'datetime_cols = detect_date_cols(df)', cls: 'keyword' },
+        { text: '→  Detected: ["order_date", "ship_date"]', cls: 'success' },
+        { text: 'df["order_date"] = pd.to_datetime(df["order_date"])', cls: 'value' },
+        { text: 'df["ship_date"]  = pd.to_datetime(df["ship_date"])', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Missing ──
+        { text: '# ── STEP 3: MISSING VALUE ANALYSIS ──', cls: 'section-title' },
+        { text: 'missing = df.isnull().sum()', cls: 'keyword' },
+        { text: '→  postal_code:  11  (0.07%)', cls: 'warn' },
+        { text: '→  profit:       3   (0.02%)', cls: 'warn' },
+        { text: '→  All others:   0   ✔', cls: 'success' },
+        { text: '', cls: '' },
+        { text: '# Fill numeric → mean', cls: 'dim' },
+        { text: 'df["profit"].fillna(df["profit"].mean())', cls: 'value' },
+        { text: '→  Filled 3 rows with mean = 28.66', cls: 'success' },
+        { text: '# Fill categorical → mode', cls: 'dim' },
+        { text: 'df["postal_code"].fillna(df["postal_code"].mode()[0])', cls: 'value' },
+        { text: '→  Filled 11 rows with mode = "10035"', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Duplicates ──
+        { text: '# ── STEP 4: DUPLICATE CHECK ──', cls: 'section-title' },
+        { text: 'dupes = df.duplicated().sum()', cls: 'keyword' },
+        { text: '→  Duplicate rows: 0  ✔ Clean', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Stats ──
+        { text: '# ── STEP 5: DESCRIPTIVE STATS ──', cls: 'section-title' },
+        { text: 'stats = df.describe()', cls: 'keyword' },
+        { text: '→  sales  | mean=229.86 std=623.25', cls: 'value' },
+        { text: '→  profit | mean=28.66  std=234.26', cls: 'value' },
+        { text: '→  qty    | mean=3.79   std=2.23', cls: 'value' },
+        { text: '→  discount| mean=0.16  std=0.21', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Outliers ──
+        { text: '# ── STEP 6: OUTLIER DETECTION (IQR) ──', cls: 'section-title' },
+        { text: 'for col in numeric_cols:', cls: 'keyword' },
+        { text: '    Q1,Q3 = col.quantile([0.25,0.75])', cls: 'keyword' },
+        { text: '    IQR = Q3 - Q1', cls: 'keyword' },
+        { text: '→  sales  : 1,849 outliers detected', cls: 'warn' },
+        { text: '→  profit : 2,134 outliers detected', cls: 'warn' },
+        { text: '→  qty    : 0 outliers  ✔', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Value counts ──
+        { text: '# ── STEP 7: VALUE COUNTS ──', cls: 'section-title' },
+        { text: 'for col in cat_cols:', cls: 'keyword' },
+        { text: '    print(col, df[col].value_counts())', cls: 'keyword' },
+        { text: '→  segment    : Consumer(51%) Corp(30%) Home(19%)', cls: 'value' },
+        { text: '→  region     : West(32%) East(28%) Central(22%) South(18%)', cls: 'value' },
+        { text: '→  category   : Office(60%) Furniture(22%) Tech(18%)', cls: 'value' },
+        { text: '→  ship_mode  : Standard(60%) Second(19%) First(15%) Same(5%)', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Histograms ──
+        { text: '# ── STEP 8: HISTOGRAMS ──', cls: 'section-title' },
+        { text: 'for col in numeric_cols:', cls: 'keyword' },
+        { text: '    counts,bins = np.histogram(df[col],bins=20)', cls: 'keyword' },
+        { text: '→  sales   histogram → 20 bins ✔', cls: 'success' },
+        { text: '→  profit  histogram → 20 bins ✔', cls: 'success' },
+        { text: '→  quantity histogram → 20 bins ✔', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Correlation ──
+        { text: '# ── STEP 9: CORRELATION MATRIX ──', cls: 'section-title' },
+        { text: 'corr = df[numeric_cols].corr()', cls: 'keyword' },
+        { text: '→  sales ↔ profit : 0.48 (moderate)', cls: 'value' },
+        { text: '→  sales ↔ qty    : 0.20 (weak)', cls: 'dim' },
+        { text: '→  profit ↔ qty   : 0.07 (negligible)', cls: 'dim' },
+        { text: '', cls: '' },
+        // ── Skewness ──
+        { text: '# ── STEP 10: SKEWNESS CHECK ──', cls: 'section-title' },
+        { text: 'skew = df[numeric_cols].skew()', cls: 'keyword' },
+        { text: '→  sales  : skew=11.38  (right skewed ⚠)', cls: 'warn' },
+        { text: '→  profit : skew=-3.84  (left skewed ⚠)', cls: 'warn' },
+        { text: '→  qty    : skew=0.98   (approx normal ✔)', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Cardinality ──
+        { text: '# ── STEP 11: CARDINALITY ──', cls: 'section-title' },
+        { text: 'print(df.nunique())', cls: 'keyword' },
+        { text: '→  order_id  : 9,994  (Likely ID col)', cls: 'warn' },
+        { text: '→  customer  : 793    (High)', cls: 'value' },
+        { text: '→  category  : 3      (Low ✔)', cls: 'success' },
+        { text: '→  region    : 4      (Low ✔)', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Insights ──
+        { text: '# ── STEP 12: AUTO INSIGHTS ──', cls: 'section-title' },
+        { text: 'insights = generate_insights(df)', cls: 'keyword' },
+        { text: '→ 15,420 rows × 18 columns loaded', cls: 'value' },
+        { text: '→ 4 numeric, 7 categorical, 2 datetime', cls: 'value' },
+        { text: '→ 14 missing values handled ✔', cls: 'success' },
+        { text: '→ Sales heavily right-skewed (+11.38)', cls: 'warn' },
+        { text: '→ 1,849 profit outliers found', cls: 'warn' },
+        { text: '→ Consumer segment leads (51%)', cls: 'value' },
+        { text: '', cls: '' },
+        // ── Visualizations ──
+        { text: '# ── STEP 13: RENDERING CHARTS ──', cls: 'section-title' },
+        { text: '→  Overview stats  ... rendered ✔', cls: 'success' },
+        { text: '→  Column overview  ... rendered ✔', cls: 'success' },
+        { text: '→  Missing heatmap  ... rendered ✔', cls: 'success' },
+        { text: '→  Histograms (4)   ... rendered ✔', cls: 'success' },
+        { text: '→  Correlation matrix ... rendered ✔', cls: 'success' },
+        { text: '→  Value count tables ... rendered ✔', cls: 'success' },
+        { text: '→  Pivot tables  ... rendered ✔', cls: 'success' },
+        { text: '', cls: '' },
+        // ── Done ──
+        { text: '# ════════════════════════════════════', cls: 'dim' },
+        { text: '✅  EDA COMPLETE — 13 steps passed', cls: 'success' },
+        { text: '⏱  Runtime: 0.84s', cls: 'dim' },
+        { text: '📊  Dashboard ready to explore!', cls: 'success' },
+        { text: '# ════════════════════════════════════', cls: 'dim' },
+    ];
+
+    let i = 0;
+    // Variable speed: dim/blank lines faster, code lines normal, success lines slight pause
+    const delays = { 'dim': 60, '': 40, 'keyword': 120, 'value': 130, 'success': 150, 'warn': 130, 'section-title': 180 };
+
+    function typeNextLine() {
+        if (i >= script.length) {
+            // Done — show "run again" button inside panel
+            setTimeout(() => {
+                if (simWrap) simWrap.style.display = 'flex';
+            }, 1200);
+            return;
+        }
+        const item = script[i];
+        const line = document.createElement('div');
+        line.className = 'code-line' + (item.cls ? ' ' + item.cls : '');
+        line.textContent = item.text;
+        contentEl.appendChild(line);
+        contentEl.scrollTop = contentEl.scrollHeight;
+        i++;
+        const delay = delays[item.cls] ?? 110;
+        setTimeout(typeNextLine, delay);
+    }
+
+    typeNextLine();
+}
+
+
+// =====================================================
+//  LIVE CODE DISPLAY — real EDA logs go into panel
 // =====================================================
 function addLog(message) {
-    const statusLog = document.getElementById('statusLog');
-    if (!statusLog) return;
+    // Open the panel if not already open
+    openCodePanel();
+
+    // Hide sim button wrap
+    const simWrap = document.getElementById('simBtnWrap');
+    if (simWrap) simWrap.style.display = 'none';
+
+    const contentEl = document.getElementById('codePanelContent');
+    if (!contentEl) return;
 
     const time = ts();
-    const line = `[${time}] ${message}`;
+    const line = document.createElement('div');
+    line.className = 'code-line value';
+    line.textContent = `[${time}] ${message}`;
+    contentEl.appendChild(line);
+    contentEl.scrollTop = contentEl.scrollHeight;
 
-    statusLog.textContent += (statusLog.textContent ? '\n' : '') + line;
-
-    // Auto-scroll to bottom
-    statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
+    // Also write to the statusLog textarea (upload section)
+    const statusLog = document.getElementById('statusLog');
+    if (statusLog) {
+        statusLog.textContent += `[${time}] ${message}\n`;
+        statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
+    }
 }
 
 
@@ -145,9 +339,6 @@ document.getElementById("uploadBtn")
 
     const btn     = document.getElementById('uploadBtn');
     const btnText = document.getElementById('uploadBtnText');
-
-    // ✨ Show process indicator
-    showProcessIndicator();
 
     // Loading state
     if (btn)     btn.disabled = true;
@@ -183,8 +374,6 @@ document.getElementById("uploadBtn")
             const errMsg = data.error || "Error processing dataset";
             addLog(`❌ ERROR: ${errMsg}`);
             alert(errMsg);
-            // ✨ Hide process indicator on error
-            hideProcessIndicator();
             if (btn)     btn.disabled = false;
             if (btnText) btnText.textContent = 'RUN ANALYSIS';
             return;
@@ -216,9 +405,6 @@ document.getElementById("uploadBtn")
 
         addLog(`✨ Dashboard ready to explore!`);
 
-        // ✨ Hide process indicator on success
-        hideProcessIndicator();
-
         if (btn)     btn.disabled = false;
         if (btnText) btnText.textContent = 'RUN ANALYSIS';
 
@@ -231,8 +417,6 @@ document.getElementById("uploadBtn")
         console.error(err);
         addLog(`💥 SERVER ERROR: ${err.message}`);
         alert("Server error: " + err.message);
-        // ✨ Hide process indicator on error
-        hideProcessIndicator();
         if (btn)     btn.disabled = false;
         if (btnText) btnText.textContent = 'RUN ANALYSIS';
     }
