@@ -46,12 +46,18 @@ from datetime import datetime
 import numpy  as np
 import pandas as pd
 
-# Sklearn — used by missing-value imputer and pipeline builder
-from sklearn.compose         import ColumnTransformer
-from sklearn.impute          import SimpleImputer
-from sklearn.model_selection import train_test_split
-from sklearn.pipeline        import Pipeline
-from sklearn.preprocessing   import OneHotEncoder, StandardScaler
+# Sklearn — optional, used by build_preprocessing_pipeline()
+# Gracefully handled if scikit-learn is not installed
+try:
+    from sklearn.compose         import ColumnTransformer
+    from sklearn.impute          import SimpleImputer
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline        import Pipeline
+    from sklearn.preprocessing   import OneHotEncoder, StandardScaler
+    SKLEARN_AVAILABLE = True
+except ImportError:
+    SKLEARN_AVAILABLE = False
+    logger_placeholder = None  # logger defined below
 
 # NOTE: matplotlib & seaborn are intentionally NOT imported here.
 #       All visualisation is handled in the browser via Chart.js.
@@ -733,24 +739,17 @@ def handle_missing_values(df):
         }
 
     # ----------------------------------------------------------
-    # STAGE 2b — sklearn SimpleImputer fallback (safety net)
+    # STAGE 2b — Final NaN sweep (no sklearn dependency)
     # ----------------------------------------------------------
-    # Any NaN values that slipped through the manual pass above
-    # are caught here using sklearn's vectorised imputers.
-    numeric_cols_present     = df.select_dtypes(include=np.number).columns.tolist()
-    categorical_cols_present = df.select_dtypes(include="object").columns.tolist()
-
-    if numeric_cols_present:
-        num_imputer           = SimpleImputer(strategy="mean")
-        df[numeric_cols_present] = num_imputer.fit_transform(
-            df[numeric_cols_present]
-        )
-
-    if categorical_cols_present:
-        cat_imputer                  = SimpleImputer(strategy="most_frequent")
-        df[categorical_cols_present] = cat_imputer.fit_transform(
-            df[categorical_cols_present]
-        )
+    # Catch any remaining NaN values with simple pandas fillna
+    for col in df.select_dtypes(include=np.number).columns:
+        if df[col].isnull().any():
+            df[col] = df[col].fillna(df[col].median())
+    for col in df.select_dtypes(include="object").columns:
+        if df[col].isnull().any():
+            mode_vals = df[col].mode()
+            if len(mode_vals) > 0:
+                df[col] = df[col].fillna(mode_vals[0])
 
     # ----------------------------------------------------------
     # STAGE 3 — Time-series guard: ffill then bfill
@@ -947,6 +946,10 @@ def calculate_data_quality_score(df, missing_handling_report, duplicates):
 # 16  SKLEARN PREPROCESSING PIPELINE BUILDER
 # =========================================================
 def build_preprocessing_pipeline(df, target_column):
+    if not SKLEARN_AVAILABLE:
+        raise ImportError("scikit-learn is required for build_preprocessing_pipeline(). "
+                          "Install it with: pip install scikit-learn")
+
     """
     Build a production-ready sklearn preprocessing pipeline and
     split the data 80 / 20 into train / test sets.

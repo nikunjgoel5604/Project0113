@@ -1328,14 +1328,22 @@
 
 <!-- ===== INTEGRATED JAVASCRIPT ===== -->
 <script>
+    // showToast: alias for toast() defined in script.js
+    function showToast(msg) {
+        const t = document.getElementById('toast');
+        if (!t) return;
+        t.textContent = msg;
+        t.style.display = 'block';
+        setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
     // ═══════════════════════════════════════════
-    // GLOBAL STATE
+    // GLOBAL STATE  (inline-only vars)
+    // globalData / corrChart / activeChartType are in script.js
     // ═══════════════════════════════════════════
-    let globalData = null;
-    let currentChart = null;
-    let corrChart = null;
-    let dashboardItems = [];
-    let workspaces = JSON.parse(localStorage.getItem('dataviz_workspaces')) || [];
+    let currentChart     = null;
+    let dashboardItems   = [];
+    let workspaces       = JSON.parse(localStorage.getItem('dataviz_workspaces')) || [];
     let currentWorkspace = null;
 
     // ═══════════════════════════════════════════
@@ -1434,90 +1442,70 @@
     function showSection(name) {
         document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
-
         const sec = document.getElementById('section-' + name);
         if (sec) sec.classList.add('active');
-
-        const navItem = document.querySelector(`[data-section="${name}"]`);
+        const navItem = document.querySelector('[data-section="' + name + '"]');
         if (navItem) navItem.classList.add('active');
     }
 
     // ═══════════════════════════════════════════
-    // TOAST
+    // FILE UPLOAD  (drag-drop + click-to-browse)
+    // NOTE: script.js already handles dragover/dragleave/drop/change.
+    //       We only wire the click-to-browse here (not in script.js).
     // ═══════════════════════════════════════════
-    function showToast(msg) {
-        const toast = document.getElementById('toast');
-        toast.textContent = msg;
-        toast.style.display = 'block';
-        setTimeout(() => { toast.style.display = 'none'; }, 3000);
-    }
-
-    // ═══════════════════════════════════════════
-    // FILE UPLOAD
-    // ═══════════════════════════════════════════
-    const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
-
-    if (dropZone && fileInput) {
-        dropZone.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            dropZone.classList.add('drag-over');
-        });
-
-        dropZone.addEventListener('dragleave', () => {
-            dropZone.classList.remove('drag-over');
-        });
-
-        dropZone.addEventListener('drop', (e) => {
-            e.preventDefault();
-            dropZone.classList.remove('drag-over');
-            if (e.dataTransfer.files.length > 0) {
-                fileInput.files = e.dataTransfer.files;
-                updateFileName();
-            }
-        });
-
-        dropZone.addEventListener('click', () => fileInput.click());
-        fileInput.addEventListener('change', updateFileName);
-    }
+    const dropZone  = document.getElementById('dropZone');
 
     function updateFileName() {
-        const file = fileInput.files[0];
+        const file = fileInput ? fileInput.files[0] : null;
         if (file) {
-            document.getElementById('fileName').textContent = '→ ' + file.name;
+            const el = document.getElementById('fileName');
+            if (el) el.textContent = '→ ' + file.name;
         }
+    }
+
+    if (dropZone && fileInput) {
+        // Click anywhere on the drop-zone to open file picker
+        dropZone.addEventListener('click', (e) => {
+            // Prevent re-triggering if the hidden input itself is clicked
+            if (e.target !== fileInput) fileInput.click();
+        });
+        fileInput.addEventListener('change', updateFileName);
     }
 
     // ═══════════════════════════════════════════
     // UPLOAD & ANALYZE
     // ═══════════════════════════════════════════
-    document.getElementById('uploadBtn').addEventListener('click', async () => {
-        const file = fileInput.files[0];
+    const uploadBtn = document.getElementById('uploadBtn');
+    if (uploadBtn) {
+    uploadBtn.addEventListener('click', async () => {
+        const file = fileInput ? fileInput.files[0] : null;
         if (!file) {
-            showToast('⚠️ Select a file');
+            showToast('⚠️ Please select a file first');
+            alert('Please select a CSV or Excel file first.');
             return;
         }
 
-        const btn = document.getElementById('uploadBtn');
+        const btn     = document.getElementById('uploadBtn');
         const btnText = document.getElementById('uploadBtnText');
-        btn.disabled = true;
-        btnText.innerHTML = '<span class="spinner"></span>';
+        if (btn)     btn.disabled = true;
+        if (btnText) btnText.innerHTML = '<span class="spinner"></span>';
 
         // Open the live panel and clear it
-        openCodePanel();
+        if (typeof openCodePanel === 'function') openCodePanel();
         const panelContent = document.getElementById('codePanelContent');
         if (panelContent) panelContent.innerHTML = '';
         const simWrap = document.getElementById('simBtnWrap');
         if (simWrap) simWrap.style.display = 'none';
 
         const statusCard = document.getElementById('uploadStatus');
-        const statusLog = document.getElementById('statusLog');
-        statusCard.style.display = 'block';
-        statusLog.textContent = '';
+        const statusLog  = document.getElementById('statusLog');
+        if (statusCard) statusCard.style.display = 'block';
+        if (statusLog)  statusLog.textContent = '';
 
         const streamLog = (msg, cls = 'value') => {
             const time = new Date().toLocaleTimeString();
-            // Write to panel
+            // Write to live code panel
             if (panelContent) {
                 const line = document.createElement('div');
                 line.className = 'code-line ' + cls;
@@ -1525,9 +1513,13 @@
                 panelContent.appendChild(line);
                 panelContent.scrollTop = panelContent.scrollHeight;
             }
-            // Also write to upload status card
-            statusLog.textContent += `[${time}] ${msg}\n`;
-            statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
+            // Also write to upload status log card
+            if (statusLog) {
+                statusLog.textContent += `[${time}] ${msg}\n`;
+                if (statusLog.parentElement) {
+                    statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
+                }
+            }
         };
 
         streamLog(`📁 File: ${file.name}`, 'keyword');
@@ -1547,9 +1539,9 @@
             const data = await response.json();
 
             if (!response.ok || data.error) {
-                streamLog(`❌ ERROR: ${data.error}`, 'error');
-                btn.disabled = false;
-                btnText.textContent = 'RUN ANALYSIS';
+                streamLog(`❌ ERROR: ${data.error || response.statusText}`, 'error');
+                if (btn)     btn.disabled = false;
+                if (btnText) btnText.textContent = '🚀 ANALYZE';
                 if (simWrap) simWrap.style.display = 'flex';
                 return;
             }
@@ -1788,19 +1780,21 @@
             renderEDAAccuracy(data);
 
             renderAll(data);
-            btn.disabled = false;
-            btnText.textContent = 'RUN ANALYSIS';
+            if (btn)     btn.disabled = false;
+            if (btnText) btnText.textContent = '🚀 ANALYZE';
             showToast('✅ Analyzed');
             showSection('overview');
             setTimeout(() => { if (simWrap) simWrap.style.display = 'flex'; }, 600);
 
         } catch (err) {
             streamLog(`💥 ERROR: ${err.message}`, 'error');
-            btn.disabled = false;
-            btnText.textContent = 'RUN ANALYSIS';
+            console.error('Upload error:', err);
+            if (btn)     { btn.disabled = false; }
+            if (btnText) { btnText.textContent = '🚀 ANALYZE'; }
             if (simWrap) simWrap.style.display = 'flex';
         }
-    });
+    }); // end uploadBtn click
+    } // end if (uploadBtn)
 
     // ═══════════════════════════════════════════
     // RENDER ALL
@@ -2700,6 +2694,3 @@
     // ═══════════════════════════════════════════
     renderWorkspaces();
 </script>
-
-</body>
-</html>
