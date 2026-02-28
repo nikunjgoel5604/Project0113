@@ -1274,8 +1274,6 @@
     </div>
 </div>
 
-<script src="/static/Js/script.js"></script>
-
 <!-- ===== INTEGRATED JAVASCRIPT ===== -->
 <script>
     // ═══════════════════════════════════════════
@@ -1287,6 +1285,53 @@
     let dashboardItems = [];
     let workspaces = JSON.parse(localStorage.getItem('dataviz_workspaces')) || [];
     let currentWorkspace = null;
+
+    // ═══════════════════════════════════════════
+    // CODE PANEL — defined first so FAB onclick works
+    // ═══════════════════════════════════════════
+    function openCodePanel(runSim) {
+        const panel    = document.getElementById('codePanel');
+        const backdrop = document.getElementById('codePanelBackdrop');
+        if (!panel || !backdrop) return;
+        panel.classList.add('open');
+        backdrop.classList.add('open');
+        if (runSim) setTimeout(() => triggerFullSimulation(), 50);
+    }
+
+    function closeCodePanel() {
+        const panel    = document.getElementById('codePanel');
+        const backdrop = document.getElementById('codePanelBackdrop');
+        if (!panel || !backdrop) return;
+        panel.classList.remove('open');
+        backdrop.classList.remove('open');
+    }
+
+    function setPhase(label, pct) {
+        const el   = document.getElementById('simPhaseLabel');
+        const fill = document.getElementById('simProgressFill');
+        if (el)   el.textContent = label;
+        if (fill) fill.style.width = pct + '%';
+    }
+
+    function addCodeLine(text, cls, container) {
+        const el = document.createElement('div');
+        el.className = 'code-line' + (cls ? ' ' + cls : '');
+        el.textContent = text;
+        container.appendChild(el);
+        container.parentElement.scrollTop = container.parentElement.scrollHeight;
+    }
+
+    function triggerFullSimulation() {
+        const box = document.getElementById('codePanelContent');
+        if (!box) return;
+        box.innerHTML = '';
+        setPhase('// Initializing...', 0);
+        if (globalData) {
+            runRealDataSimulation(globalData, box);
+        } else {
+            runDemoSimulation(box);
+        }
+    }
 
     // ═══════════════════════════════════════════
     // MODAL FUNCTIONS
@@ -1435,55 +1480,6 @@
         const file = fileInput.files[0];
         if (file) {
             document.getElementById('fileName').textContent = '→ ' + file.name;
-        }
-    }
-
-    // ═══════════════════════════════════════════
-    // CODE PANEL OPEN / CLOSE
-    // ═══════════════════════════════════════════
-    function openCodePanel(runSim) {
-        const panel    = document.getElementById('codePanel');
-        const backdrop = document.getElementById('codePanelBackdrop');
-        panel.classList.add('open');
-        backdrop.classList.add('open');
-        if (runSim) triggerFullSimulation();
-    }
-
-    function closeCodePanel() {
-        const panel    = document.getElementById('codePanel');
-        const backdrop = document.getElementById('codePanelBackdrop');
-        panel.classList.remove('open');
-        backdrop.classList.remove('open');
-    }
-
-    function setPhase(label, pct) {
-        const el = document.getElementById('simPhaseLabel');
-        const fill = document.getElementById('simProgressFill');
-        if (el)   el.textContent = label;
-        if (fill) fill.style.width = pct + '%';
-    }
-
-    function addCodeLine(text, cls, container) {
-        const el = document.createElement('div');
-        el.className = 'code-line' + (cls ? ' ' + cls : '');
-        el.textContent = text;
-        container.appendChild(el);
-        container.parentElement.scrollTop = container.parentElement.scrollHeight;
-    }
-
-    // ═══════════════════════════════════════════
-    // FULL EDA SIMULATION — uses real data if loaded
-    // ═══════════════════════════════════════════
-    function triggerFullSimulation() {
-        const box = document.getElementById('codePanelContent');
-        box.innerHTML = '';
-        setPhase('// Initializing...', 0);
-
-        // If real data exists → replay it; else run demo
-        if (globalData) {
-            runRealDataSimulation(globalData, box);
-        } else {
-            runDemoSimulation(box);
         }
     }
 
