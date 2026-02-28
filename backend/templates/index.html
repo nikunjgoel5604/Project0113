@@ -40,13 +40,9 @@
         ════════════════════════════════════════ */
         .shell {
             display: grid;
-            grid-template-columns: 220px 1fr 0px;
+            grid-template-columns: 220px 1fr;
             min-height: 100vh;
             gap: 0;
-            transition: grid-template-columns 0.45s cubic-bezier(0.4,0,0.2,1);
-        }
-        .shell.panel-open {
-            grid-template-columns: 220px 1fr 300px;
         }
 
         /* SIDEBAR WITH WORKSPACES */
@@ -81,29 +77,27 @@
             overflow-y: auto;
         }
 
-        /* CODE PANEL (RIGHT) */
+        /* CODE PANEL — SLIDE-IN OVERLAY */
         .code-panel {
+            position: fixed;
+            top: 0;
+            right: -360px;
+            width: 340px;
+            height: 100vh;
             background: var(--surface2);
             border-left: 1px solid var(--border);
-            padding: 0;
-            height: 100vh;
-            overflow: hidden;
+            padding: 20px;
+            z-index: 5000;
             font-family: var(--font-mono);
             font-size: 10px;
             color: var(--text-dim);
             display: flex;
             flex-direction: column;
-            min-width: 0;
-            position: sticky;
-            top: 0;
+            transition: right 0.4s cubic-bezier(0.4,0,0.2,1);
+            box-shadow: -8px 0 40px rgba(0,0,0,0.5);
         }
-        .code-panel-inner {
-            display: flex;
-            flex-direction: column;
-            width: 300px;
-            height: 100%;
-            padding: 20px 20px 0 20px;
-            overflow: hidden;
+        .code-panel.open {
+            right: 0;
         }
         .code-panel-header {
             font-size: 11px;
@@ -114,66 +108,220 @@
             padding-bottom: 8px;
             border-bottom: 1px solid var(--border);
             display: flex;
-            align-items: center;
             justify-content: space-between;
-            flex-shrink: 0;
+            align-items: center;
         }
         .code-panel-close {
             background: transparent;
             border: 1px solid var(--border);
             color: var(--text-dim);
-            font-size: 14px;
-            width: 22px;
-            height: 22px;
-            border-radius: 4px;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
             cursor: pointer;
+            font-size: 14px;
             display: flex;
             align-items: center;
             justify-content: center;
+            transition: all 0.15s;
             padding: 0;
             line-height: 1;
-            transition: all 0.15s;
         }
         .code-panel-close:hover {
+            background: var(--red);
             border-color: var(--red);
-            color: var(--red);
+            color: #fff;
         }
         .code-panel-content {
             flex: 1;
             overflow-y: auto;
-            background: rgba(0,0,0,0.2);
+            background: rgba(0,0,0,0.25);
             border-radius: var(--radius);
             padding: 12px;
-            line-height: 1.6;
+            line-height: 1.7;
             word-break: break-word;
             white-space: pre-wrap;
-            min-height: 0;
         }
         .code-line {
-            margin-bottom: 4px;
+            margin-bottom: 3px;
             color: var(--text-dim);
-            font-family: var(--font-mono);
-            font-size: 10px;
+            animation: codeFadeIn 0.2s ease;
+        }
+        @keyframes codeFadeIn {
+            from { opacity:0; transform:translateX(6px); }
+            to   { opacity:1; transform:translateX(0); }
         }
         .code-line.keyword { color: var(--accent2); }
         .code-line.value   { color: var(--accent); }
         .code-line.success { color: var(--green); }
         .code-line.warn    { color: var(--yellow); }
         .code-line.error   { color: var(--red); }
-        .code-line.dim     { color: var(--text-dim); opacity: 0.6; }
-        .code-line.section-title {
-            color: var(--accent3);
-            margin-top: 8px;
-            margin-bottom: 2px;
-            font-weight: bold;
+        .code-line.dim     { color: rgba(121,134,163,0.5); }
+
+        /* SIM TRIGGER BUTTON (sidebar bottom) */
+        /* ════════════════════════════════════
+           FLOATING SIMULATION FAB — BOTTOM RIGHT
+        ════════════════════════════════════ */
+        .sim-fab {
+            position: fixed;
+            bottom: 32px;
+            right: 32px;
+            width: 68px;
+            height: 68px;
+            border-radius: 50%;
+            background: var(--bg);
+            border: none;
+            cursor: pointer;
+            z-index: 6000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.2s;
         }
-        /* Cursor blink on last line during typing */
-        .code-line.typing::after {
-            content: '▋';
-            animation: blink-cursor 0.7s step-end infinite;
+        .sim-fab:hover { transform: scale(1.08); }
+        .sim-fab:hover .sim-fab-tooltip { opacity: 1; transform: translateY(0); pointer-events: all; }
+
+        .sim-fab-tooltip {
+            position: absolute;
+            bottom: 78px;
+            right: 0;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 6px 12px;
+            white-space: nowrap;
+            font-family: var(--font-mono);
+            font-size: 10px;
             color: var(--accent);
+            letter-spacing: 1px;
+            opacity: 0;
+            transform: translateY(6px);
+            transition: all 0.2s;
+            pointer-events: none;
         }
-        @keyframes blink-cursor { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+        .sim-fab-tooltip::after {
+            content: '';
+            position: absolute;
+            bottom: -5px;
+            right: 20px;
+            width: 8px;
+            height: 8px;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            border-bottom: 1px solid var(--border);
+            transform: rotate(45deg);
+        }
+        .sim-fab-glow {
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0,229,255,0.18), rgba(124,77,255,0.10), transparent 70%);
+            animation: fabGlowPulse 3s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes fabGlowPulse {
+            0%,100% { opacity: 0.6; transform: scale(1); }
+            50%      { opacity: 1;   transform: scale(1.12); }
+        }
+        .sim-orb {
+            width: 52px;
+            height: 52px;
+            position: relative;
+            flex-shrink: 0;
+        }
+        .sim-orb-ring {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 2px solid transparent;
+        }
+        .sim-orb-ring-1 {
+            border-top-color: var(--accent);
+            border-right-color: rgba(0,229,255,0.15);
+            animation: orbSpin1 2s linear infinite;
+        }
+        .sim-orb-ring-2 {
+            inset: 7px;
+            border-bottom-color: var(--accent2);
+            border-left-color: rgba(124,77,255,0.15);
+            animation: orbSpin2 1.4s linear infinite reverse;
+        }
+        .sim-orb-ring-3 {
+            inset: 14px;
+            border-top-color: var(--accent3);
+            border-right-color: rgba(255,107,53,0.15);
+            animation: orbSpin1 1s linear infinite;
+        }
+        .sim-orb-core {
+            position: absolute;
+            inset: 20px;
+            border-radius: 50%;
+            background: radial-gradient(circle, var(--accent), var(--accent2));
+            animation: orbCorePulse 2s ease-in-out infinite;
+            box-shadow: 0 0 10px rgba(0,229,255,0.5);
+        }
+        .sim-orb-dot {
+            position: absolute;
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: var(--accent);
+            top: 0;
+            left: 50%;
+            transform-origin: 0 26px;
+            animation: orbSpin1 2s linear infinite;
+            box-shadow: 0 0 6px var(--accent);
+            margin-left: -2.5px;
+        }
+        .sim-orb-dot-2 {
+            background: var(--accent2);
+            box-shadow: 0 0 6px var(--accent2);
+            top: auto;
+            bottom: 0;
+            transform-origin: 0 -20px;
+            animation: orbSpin2 1.4s linear infinite reverse;
+        }
+        @keyframes orbSpin1     { to { transform: rotate(360deg); } }
+        @keyframes orbSpin2     { to { transform: rotate(360deg); } }
+        @keyframes orbCorePulse { 0%,100% { opacity:0.85; transform:scale(1); } 50% { opacity:1; transform:scale(1.2); box-shadow: 0 0 16px rgba(0,229,255,0.7); } }
+
+        /* CODE PANEL OVERLAY BACKDROP */
+        .code-panel-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 4999;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s;
+        }
+        .code-panel-backdrop.open {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        /* PROGRESS SEGMENTS (in panel) */
+        .sim-progress-bar {
+            height: 2px;
+            background: var(--border);
+            border-radius: 2px;
+            margin: 8px 0 12px;
+            overflow: hidden;
+        }
+        .sim-progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent2), var(--accent));
+            border-radius: 2px;
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+        .sim-phase-label {
+            font-size: 10px;
+            color: var(--accent);
+            letter-spacing: 1px;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
 
         /* SECTIONS */
         .section { display: none; }
@@ -517,67 +665,6 @@
 
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        /* ── VIZ GALLERY ── */
-        .viz-item {
-            background: var(--surface2);
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 14px;
-        }
-        .viz-item-title {
-            font-family: var(--font-mono);
-            font-size: 10px;
-            letter-spacing: 1px;
-            color: var(--accent);
-            text-transform: uppercase;
-            margin-bottom: 10px;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .viz-canvas-wrap {
-            position: relative;
-            height: 200px;
-        }
-        .viz-canvas-wrap canvas {
-            width: 100% !important;
-            height: 100% !important;
-        }
-        /* quality breakdown chips */
-        .q-chip {
-            font-family: var(--font-mono);
-            font-size: 11px;
-            padding: 4px 10px;
-            border-radius: 4px;
-            border: 1px solid var(--border);
-            color: var(--text-dim);
-        }
-        .q-chip.green  { border-color: var(--green);  color: var(--green); }
-        .q-chip.yellow { border-color: var(--yellow); color: var(--yellow); }
-        .q-chip.red    { border-color: var(--red);    color: var(--red); }
-        .q-chip.accent { border-color: var(--accent); color: var(--accent); }
-
-        /* EDA ACCURACY PANEL */
-        .eda-acc-cell {
-            background: var(--surface);
-            border: 1px solid var(--border);
-            border-radius: 5px;
-            padding: 8px 10px;
-        }
-        .eda-acc-label {
-            font-size: 8px;
-            letter-spacing: 1px;
-            text-transform: uppercase;
-            color: var(--text-dim);
-            font-family: var(--font-mono);
-        }
-        .eda-acc-val {
-            font-family: var(--font-mono);
-            font-size: 15px;
-            margin-top: 3px;
-            line-height: 1;
-        }
-
         /* NLP INTERFACE */
         .nlp-input-group {
             display: flex;
@@ -613,69 +700,17 @@
 
         /* RESPONSIVE */
         @media (max-width: 1200px) {
-            .shell { grid-template-columns: 1fr !important; }
+            .shell { grid-template-columns: 1fr; }
             .sidebar { display: none; }
-            .code-panel { display: none; }
             .stat-grid { grid-template-columns: repeat(2, 1fr); }
             .dashboard-grid { grid-template-columns: 1fr; }
-            .sim-fab { display: flex; }
         }
 
         @media (max-width: 768px) {
             .main { padding: 16px; }
             .card { padding: 16px; }
+            .code-panel { width: 100%; right: -100%; }
         }
-
-        /* ── FLOATING SIM FAB ── */
-        .sim-fab {
-            position: fixed;
-            bottom: 28px;
-            right: 28px;
-            width: 120px;
-            height: 120px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            z-index: 8000;
-            border: none;
-            background: transparent;
-            padding: 0;
-        }
-        .sim-fab .sim-orbit-svg {
-            position: absolute;
-            top: 0; left: 0;
-            width: 100%; height: 100%;
-            overflow: visible;
-        }
-        .sim-fab .sim-label {
-            position: relative;
-            z-index: 2;
-            font-family: 'Space Mono', monospace;
-            font-size: 9px;
-            color: #7986a3;
-            text-align: center;
-            line-height: 1.5;
-            pointer-events: none;
-            text-shadow: 0 0 8px rgba(0,229,255,0.3);
-            transition: color 0.3s;
-        }
-        .sim-fab:hover .sim-label {
-            color: #00e5ff;
-            text-shadow: 0 0 12px rgba(0,229,255,0.7);
-        }
-        .sim-fab .sim-glow {
-            position: absolute;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(0,229,255,0.18) 0%, rgba(0,229,255,0) 70%);
-            animation: sim-glow-pulse 2s ease-in-out infinite;
-            z-index: 1;
-        }
-        /* FAB hidden when panel is open */
-        .shell.panel-open ~ .sim-fab,
-        .sim-fab.hidden { display: none !important; }
     </style>
 </head>
 <body>
@@ -1035,7 +1070,6 @@
             <div class="dashboard-grid" id="dashboardGrid"></div>
         </section>
 
-        <!-- DATA VISUALIZATION SECTION (NEW) -->
         <!-- CORRELATION SECTION -->
         <section id="section-correlation" class="section">
             <div class="page-header">
@@ -1126,70 +1160,24 @@
             <div id="modelResultsContainer"></div>
         </section>
 
-        <!-- VALUE COUNTS + VISUALIZATIONS SECTION -->
+        <!-- VALUE COUNTS SECTION -->
         <section id="section-values" class="section">
             <div class="page-header">
-                <h2>// VALUE_COUNTS &amp; VISUALIZATIONS</h2>
-                <p>Distribution analysis, charts &amp; data quality score</p>
+                <h2>// VALUE_COUNTS</h2>
+                <p>Frequency distribution of categorical columns</p>
             </div>
-
-            <!-- QUALITY SCORE GAUGE -->
-            <div class="card" id="vizQualityCard">
-                <div class="card-title">🏅 Data Quality Score</div>
-                <div style="display:flex;align-items:center;gap:28px;flex-wrap:wrap;">
-                    <div style="position:relative;width:140px;height:140px;flex-shrink:0;">
-                        <canvas id="qualityGauge" width="140" height="140"></canvas>
-                        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-                            <div id="qualityScoreVal" style="font-family:var(--font-mono);font-size:26px;color:var(--text);line-height:1;">—</div>
-                            <div style="font-size:10px;color:var(--text-dim);margin-top:2px;">/ 100</div>
-                        </div>
-                    </div>
-                    <div>
-                        <div id="qualityGrade" style="font-family:var(--font-mono);font-size:48px;color:var(--accent);line-height:1;">—</div>
-                        <div id="qualityLabel" style="font-size:13px;color:var(--text-dim);margin-top:6px;">Upload a dataset to see score</div>
-                        <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;" id="qualityBreakdown"></div>
-                    </div>
-                </div>
+            <div class="form-group" style="max-width:280px;margin-bottom:20px;">
+                <label class="form-label">Select Column</label>
+                <select id="vcColSelect" class="form-select"></select>
             </div>
-
-            <!-- VALUE COUNTS TABLE -->
             <div class="card">
-                <div class="card-title">📋 Value Distribution</div>
-                <div class="form-group" style="max-width:280px;margin-bottom:16px;">
-                    <label class="form-label">Select Column</label>
-                    <select id="vcColSelect" class="form-select"></select>
-                </div>
-                <div class="card-title" id="vcTitle" style="margin-bottom:10px;"></div>
+                <div class="card-title" id="vcTitle">Value Distribution</div>
                 <div class="tbl-wrap">
                     <table>
                         <thead><tr><th>Value</th><th>Count</th><th>Proportion</th></tr></thead>
                         <tbody id="vcBody"></tbody>
                     </table>
                 </div>
-            </div>
-
-            <!-- CATEGORY COUNT PLOTS -->
-            <div class="card" id="vizCatCard">
-                <div class="card-title">📋 Count Plots — Categorical Columns</div>
-                <div id="catGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
-            </div>
-
-            <!-- HISTOGRAM GALLERY -->
-            <div class="card" id="vizHistCard">
-                <div class="card-title">📊 Histograms — Numeric Columns</div>
-                <div id="histGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
-            </div>
-
-            <!-- BOXPLOT GALLERY -->
-            <div class="card" id="vizBoxCard">
-                <div class="card-title">📦 Boxplots — Outlier Detection (IQR Method)</div>
-                <div id="boxplotGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
-            </div>
-
-            <!-- SCATTER PAIRS -->
-            <div class="card" id="vizScatterCard">
-                <div class="card-title">🔹 Scatter Plots — Top Correlated Pairs</div>
-                <div id="scatterGallery" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px;"></div>
             </div>
         </section>
 
@@ -1217,75 +1205,37 @@
 
     </main>
 
-    <!-- ===== CODE PANEL ===== -->
+    <!-- ===== CODE PANEL BACKDROP ===== -->
+    <div class="code-panel-backdrop" id="codePanelBackdrop" onclick="closeCodePanel()"></div>
+
+    <!-- ===== CODE PANEL (SLIDE-IN) ===== -->
     <aside class="code-panel" id="codePanel">
-        <div class="code-panel-inner">
-            <div class="code-panel-header">
-                <span>📝 Live Processing</span>
-                <button class="code-panel-close" onclick="closeCodePanel()" title="Close panel">✕</button>
-            </div>
-            <div class="code-panel-content" id="codePanelContent"></div>
-
-            <!-- EDA ACCURACY CARD — shown after real file analysis -->
-            <div id="edaAccuracyPanel" style="display:none;padding:12px;border-top:1px solid var(--border);flex-shrink:0;">
-                <div style="font-family:var(--font-mono);font-size:10px;letter-spacing:2px;color:var(--accent);text-transform:uppercase;margin-bottom:10px;">
-                    ⚡ EDA Accuracy Report
-                </div>
-                <div id="edaAccuracyGrid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;"></div>
-                <div id="edaAccuracyScore" style="margin-top:10px;padding:10px;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.2);border-radius:5px;font-family:var(--font-mono);font-size:11px;"></div>
-            </div>
-
-            <!-- sim button shown inside panel when idle -->
-            <div class="sim-btn-wrap" id="simBtnWrap">
-                <button class="sim-btn" id="simBtn" onclick="triggerLiveCodeSim()" title="Run simulation again">
-                    <svg class="sim-orbit-svg" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
-                        <circle class="sim-ring sim-ring-1" cx="80" cy="80" r="72" />
-                        <circle class="sim-ring sim-ring-2" cx="80" cy="80" r="56" />
-                        <circle class="sim-ring sim-ring-3" cx="80" cy="80" r="40" />
-                        <circle class="sim-dot sim-dot-a1" cx="80" cy="8"   r="4" />
-                        <circle class="sim-dot sim-dot-a2" cx="152" cy="80" r="3" />
-                        <circle class="sim-dot sim-dot-a3" cx="80" cy="152" r="4" />
-                        <circle class="sim-dot sim-dot-a4" cx="8"   cy="80" r="3" />
-                        <circle class="sim-dot sim-dot-b1" cx="80"  cy="24" r="3.5" />
-                        <circle class="sim-dot sim-dot-b2" cx="136" cy="80" r="3" />
-                        <circle class="sim-dot sim-dot-b3" cx="80"  cy="136" r="3.5" />
-                        <circle class="sim-dot sim-dot-b4" cx="24"  cy="80" r="3" />
-                        <circle class="sim-dot sim-dot-c1" cx="80"  cy="40" r="3" />
-                        <circle class="sim-dot sim-dot-c2" cx="120" cy="80" r="2.5" />
-                        <circle class="sim-dot sim-dot-c3" cx="80"  cy="120" r="3" />
-                        <circle class="sim-dot sim-dot-c4" cx="40"  cy="80" r="2.5" />
-                    </svg>
-                    <span class="sim-label">Run<br>again</span>
-                    <span class="sim-glow"></span>
-                </button>
-            </div>
+        <div class="code-panel-header">
+            <span>⚡ Live EDA Engine</span>
+            <button class="code-panel-close" onclick="closeCodePanel()" title="Close">✕</button>
         </div>
+        <div class="sim-phase-label" id="simPhaseLabel">// Simulation Ready</div>
+        <div class="sim-progress-bar">
+            <div class="sim-progress-fill" id="simProgressFill"></div>
+        </div>
+        <div class="code-panel-content" id="codePanelContent"></div>
     </aside>
 
 </div>
 
-<!-- ===== FLOATING SIM FAB (visible when panel is closed) ===== -->
-<div class="sim-fab" id="simFab" onclick="openCodePanel(); triggerLiveCodeSim();" title="Live code simulation">
-    <svg class="sim-orbit-svg" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
-        <circle class="sim-ring sim-ring-1" cx="80" cy="80" r="72" />
-        <circle class="sim-ring sim-ring-2" cx="80" cy="80" r="56" />
-        <circle class="sim-ring sim-ring-3" cx="80" cy="80" r="40" />
-        <circle class="sim-dot sim-dot-a1" cx="80" cy="8"   r="4" />
-        <circle class="sim-dot sim-dot-a2" cx="152" cy="80" r="3" />
-        <circle class="sim-dot sim-dot-a3" cx="80" cy="152" r="4" />
-        <circle class="sim-dot sim-dot-a4" cx="8"   cy="80" r="3" />
-        <circle class="sim-dot sim-dot-b1" cx="80"  cy="24" r="3.5" />
-        <circle class="sim-dot sim-dot-b2" cx="136" cy="80" r="3" />
-        <circle class="sim-dot sim-dot-b3" cx="80"  cy="136" r="3.5" />
-        <circle class="sim-dot sim-dot-b4" cx="24"  cy="80" r="3" />
-        <circle class="sim-dot sim-dot-c1" cx="80"  cy="40" r="3" />
-        <circle class="sim-dot sim-dot-c2" cx="120" cy="80" r="2.5" />
-        <circle class="sim-dot sim-dot-c3" cx="80"  cy="120" r="3" />
-        <circle class="sim-dot sim-dot-c4" cx="40"  cy="80" r="2.5" />
-    </svg>
-    <span class="sim-label">Click on<br>Live code<br>simulation</span>
-    <span class="sim-glow"></span>
-</div>
+<!-- ===== FLOATING SIM FAB ===== -->
+<button class="sim-fab" id="simFab" onclick="openCodePanel(true)" title="Live EDA Simulation">
+    <div class="sim-fab-glow"></div>
+    <div class="sim-fab-tooltip">⚡ Live EDA Simulation</div>
+    <div class="sim-orb">
+        <div class="sim-orb-ring sim-orb-ring-1"></div>
+        <div class="sim-orb-ring sim-orb-ring-2"></div>
+        <div class="sim-orb-ring sim-orb-ring-3"></div>
+        <div class="sim-orb-dot"></div>
+        <div class="sim-orb-dot sim-orb-dot-2"></div>
+        <div class="sim-orb-core"></div>
+    </div>
+</button>
 
 <!-- ===== MODALS ===== -->
 
@@ -1328,22 +1278,14 @@
 
 <!-- ===== INTEGRATED JAVASCRIPT ===== -->
 <script>
-    // showToast: alias for toast() defined in script.js
-    function showToast(msg) {
-        const t = document.getElementById('toast');
-        if (!t) return;
-        t.textContent = msg;
-        t.style.display = 'block';
-        setTimeout(() => { t.style.display = 'none'; }, 3000);
-    }
-
     // ═══════════════════════════════════════════
-    // GLOBAL STATE  (inline-only vars)
-    // globalData / corrChart / activeChartType are in script.js
+    // GLOBAL STATE
     // ═══════════════════════════════════════════
-    let currentChart     = null;
-    let dashboardItems   = [];
-    let workspaces       = JSON.parse(localStorage.getItem('dataviz_workspaces')) || [];
+    let globalData = null;
+    let currentChart = null;
+    let corrChart = null;
+    let dashboardItems = [];
+    let workspaces = JSON.parse(localStorage.getItem('dataviz_workspaces')) || [];
     let currentWorkspace = null;
 
     // ═══════════════════════════════════════════
@@ -1442,90 +1384,393 @@
     function showSection(name) {
         document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
         document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+
         const sec = document.getElementById('section-' + name);
         if (sec) sec.classList.add('active');
-        const navItem = document.querySelector('[data-section="' + name + '"]');
+
+        const navItem = document.querySelector(`[data-section="${name}"]`);
         if (navItem) navItem.classList.add('active');
     }
 
     // ═══════════════════════════════════════════
-    // FILE UPLOAD  (drag-drop + click-to-browse)
-    // NOTE: script.js already handles dragover/dragleave/drop/change.
-    //       We only wire the click-to-browse here (not in script.js).
+    // TOAST
     // ═══════════════════════════════════════════
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.style.display = 'block';
+        setTimeout(() => { toast.style.display = 'none'; }, 3000);
+    }
+
+    // ═══════════════════════════════════════════
+    // FILE UPLOAD
+    // ═══════════════════════════════════════════
+    const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
-    const dropZone  = document.getElementById('dropZone');
+
+    if (dropZone && fileInput) {
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('drag-over');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('drag-over');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                updateFileName();
+            }
+        });
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', updateFileName);
+    }
 
     function updateFileName() {
-        const file = fileInput ? fileInput.files[0] : null;
+        const file = fileInput.files[0];
         if (file) {
-            const el = document.getElementById('fileName');
-            if (el) el.textContent = '→ ' + file.name;
+            document.getElementById('fileName').textContent = '→ ' + file.name;
         }
     }
 
-    if (dropZone && fileInput) {
-        // Click anywhere on the drop-zone to open file picker
-        dropZone.addEventListener('click', (e) => {
-            // Prevent re-triggering if the hidden input itself is clicked
-            if (e.target !== fileInput) fileInput.click();
+    // ═══════════════════════════════════════════
+    // CODE PANEL OPEN / CLOSE
+    // ═══════════════════════════════════════════
+    function openCodePanel(runSim) {
+        const panel    = document.getElementById('codePanel');
+        const backdrop = document.getElementById('codePanelBackdrop');
+        panel.classList.add('open');
+        backdrop.classList.add('open');
+        if (runSim) triggerFullSimulation();
+    }
+
+    function closeCodePanel() {
+        const panel    = document.getElementById('codePanel');
+        const backdrop = document.getElementById('codePanelBackdrop');
+        panel.classList.remove('open');
+        backdrop.classList.remove('open');
+    }
+
+    function setPhase(label, pct) {
+        const el = document.getElementById('simPhaseLabel');
+        const fill = document.getElementById('simProgressFill');
+        if (el)   el.textContent = label;
+        if (fill) fill.style.width = pct + '%';
+    }
+
+    function addCodeLine(text, cls, container) {
+        const el = document.createElement('div');
+        el.className = 'code-line' + (cls ? ' ' + cls : '');
+        el.textContent = text;
+        container.appendChild(el);
+        container.parentElement.scrollTop = container.parentElement.scrollHeight;
+    }
+
+    // ═══════════════════════════════════════════
+    // FULL EDA SIMULATION — uses real data if loaded
+    // ═══════════════════════════════════════════
+    function triggerFullSimulation() {
+        const box = document.getElementById('codePanelContent');
+        box.innerHTML = '';
+        setPhase('// Initializing...', 0);
+
+        // If real data exists → replay it; else run demo
+        if (globalData) {
+            runRealDataSimulation(globalData, box);
+        } else {
+            runDemoSimulation(box);
+        }
+    }
+
+    function runRealDataSimulation(d, box) {
+        const ov       = d.overview;
+        const mp       = d.missing_handling_process;
+        const stats    = d.statistics || {};
+        const outliers = d.data_quality?.outliers || {};
+        const corr     = d.advanced_visualization?.correlation || {};
+        const vc       = d.value_counts || {};
+        const hists    = d.visualization?.histograms || {};
+
+        const numCols  = ov.numeric_columns;
+        const catCols  = ov.categorical_columns;
+        const dtCols   = ov.datetime_columns;
+        const allCols  = [...numCols, ...catCols, ...dtCols];
+
+        const phases = [
+            // Phase 1 – Import + Load
+            { delay: 0, phase: '[ 1/7 ] Importing Libraries', pct: 5, lines: [
+                ['import pandas as pd', 'keyword'],
+                ['import numpy as np', 'keyword'],
+                ['import matplotlib.pyplot as plt', 'keyword'],
+                ['import seaborn as sns', 'keyword'],
+                ['from eda_engine import perform_eda', 'keyword'],
+                ['', ''],
+                ['# ── Loading your dataset ─────────────', 'dim'],
+                [`df = pd.read_csv('your_dataset.csv')`, 'value'],
+                [`# → Shape: (${ov.rows.toLocaleString()}, ${ov.columns})`, 'value'],
+                ['✔ Dataset loaded successfully', 'success'],
+            ]},
+
+            // Phase 2 – Shape & dtypes
+            { delay: 1000, phase: '[ 2/7 ] Shape & Column Types', pct: 20, lines: [
+                ['', ''],
+                ['# ── df.shape & dtypes ───────────────', 'dim'],
+                [`print(df.shape)   →  (${ov.rows.toLocaleString()}, ${ov.columns})`, 'value'],
+                [`# Numeric cols    →  ${numCols.length}`, ''],
+                ...numCols.slice(0, 4).map(c => [`  • ${c}  (float64/int64)`, '']),
+                [`# Categorical     →  ${catCols.length}`, ''],
+                ...catCols.slice(0, 4).map(c => [`  • ${c}  (object)`, '']),
+                ...(dtCols.length ? [`# DateTime cols   →  ${dtCols.length}`] : []).map(t => [t, '']),
+                ['✔ Structure mapped', 'success'],
+            ]},
+
+            // Phase 3 – Missing
+            { delay: 2400, phase: '[ 3/7 ] Missing Value Analysis', pct: 35, lines: (() => {
+                const lines = [['', ''], ['# ── df.isnull().sum() ───────────────', 'dim']];
+                const missCols = Object.entries(mp).filter(([,v]) => v.missing_before > 0);
+                if (missCols.length === 0) {
+                    lines.push(['# All columns complete — 0 nulls', 'success']);
+                } else {
+                    Object.entries(mp).slice(0, 8).forEach(([col, v]) => {
+                        const flag = v.missing_before > 0 ? '  ⚠' : '  ✔';
+                        const cls  = v.missing_before > 0 ? 'warn' : 'success';
+                        lines.push([`  ${col.padEnd(22)} →  ${v.missing_before}${flag}`, cls]);
+                    });
+                }
+                lines.push(['', '']);
+                lines.push(['# ── Imputation ──────────────────────', 'dim']);
+                missCols.slice(0, 4).forEach(([col, v]) => {
+                    lines.push([`df['${col}'].fillna(${v.fill_value || 'mode'})  # ${v.method}`, 'value']);
+                });
+                const totalFixed = Object.values(mp).reduce((a, v) => a + v.missing_before, 0);
+                lines.push([`✔ ${totalFixed} missing values handled`, 'success']);
+                return lines;
+            })()},
+
+            // Phase 4 – Stats
+            { delay: 4200, phase: '[ 4/7 ] Descriptive Statistics', pct: 52, lines: (() => {
+                const lines = [['', ''], ['# ── df.describe() ───────────────────', 'dim']];
+                numCols.slice(0, 3).forEach(col => {
+                    const s = stats[col];
+                    if (!s) return;
+                    lines.push([`# ${col}`, 'dim']);
+                    lines.push([`  mean=${s.mean}  std=${s.std}  min=${s.min}  max=${s.max}`, '']);
+                    lines.push([`  25%=${s['25%']}  75%=${s['75%']}  skew=${s.skewness}`, '']);
+                    if (Math.abs(s.skewness) > 1) lines.push([`  ⚠ Skewed ${s.skewness > 0 ? 'right' : 'left'} (skew=${s.skewness})`, 'warn']);
+                });
+                lines.push([`✔ Stats for ${numCols.length} numeric columns`, 'success']);
+                return lines;
+            })()},
+
+            // Phase 5 – Outliers
+            { delay: 6200, phase: '[ 5/7 ] Outlier Detection (IQR)', pct: 67, lines: (() => {
+                const lines = [['', ''], ['# ── IQR Method ──────────────────────', 'dim']];
+                const oCols = Object.entries(outliers).filter(([,v]) => v.outliers_count > 0);
+                if (oCols.length === 0) {
+                    lines.push(['# No outliers detected ✔', 'success']);
+                } else {
+                    oCols.slice(0, 4).forEach(([col, v]) => {
+                        lines.push([`# ${col}`, 'dim']);
+                        lines.push([`  Q1=${v.Q1}  Q3=${v.Q3}  IQR=${v.IQR}`, '']);
+                        lines.push([`  lower=${v.lower_bound}  upper=${v.upper_bound}`, '']);
+                        lines.push([`  outliers: ${v.outliers_count} rows  ⚠`, 'warn']);
+                    });
+                }
+                const totalO = Object.values(outliers).reduce((a,v) => a + v.outliers_count, 0);
+                lines.push([`✔ ${totalO} total outlier rows flagged`, totalO > 0 ? 'warn' : 'success']);
+                return lines;
+            })()},
+
+            // Phase 6 – Correlation
+            { delay: 8000, phase: '[ 6/7 ] Correlation Matrix', pct: 82, lines: (() => {
+                const lines = [['', ''], ['# ── Pearson Correlation ─────────────', 'dim'],
+                    ['corr = df.select_dtypes(np.number).corr()', 'value']];
+                const corrCols = Object.keys(corr).slice(0, 4);
+                if (corrCols.length >= 2) {
+                    // header
+                    lines.push([('       ' + corrCols.map(c => c.slice(0,8).padEnd(9)).join('')), 'dim']);
+                    corrCols.forEach(row => {
+                        const cells = corrCols.map(col => {
+                            const v = corr[row]?.[col] ?? 0;
+                            return v.toFixed(2).padEnd(9);
+                        }).join('');
+                        const highlight = corrCols.some(col => col !== row && Math.abs(corr[row]?.[col] ?? 0) >= 0.7);
+                        lines.push([`${row.slice(0,7).padEnd(7)}${cells}`, highlight ? 'success' : '']);
+                    });
+                } else {
+                    lines.push(['# < 2 numeric columns — skipped', 'dim']);
+                }
+                lines.push(['✔ Correlation matrix computed', 'success']);
+                return lines;
+            })()},
+
+            // Phase 7 – Visualizations + Insights
+            { delay: 9800, phase: '[ 7/7 ] Visualizations & Insights', pct: 96, lines: (() => {
+                const lines = [['', ''], ['# ── Chart Generation ────────────────', 'dim']];
+                numCols.slice(0, 3).forEach(col => {
+                    lines.push([`plt.hist(df['${col}'], bins=20)     ✔`, 'value']);
+                });
+                catCols.slice(0, 2).forEach(col => {
+                    lines.push([`df['${col}'].value_counts().plot()   ✔`, 'value']);
+                });
+                if (Object.keys(corr).length >= 2) {
+                    lines.push(['sns.heatmap(corr, annot=True)         ✔', 'value']);
+                }
+                lines.push(['', '']);
+                lines.push(['# ── Auto Insights ───────────────────', 'dim']);
+                d.insights.slice(0, 6).forEach(ins => lines.push([`  ${ins}`, 'success']));
+                lines.push(['', '']);
+                lines.push(['# ════════════════════════════════════', 'dim']);
+                lines.push([`#  ✔ EDA COMPLETE  ${ov.rows.toLocaleString()} rows analyzed  `, 'success']);
+                lines.push(['# ════════════════════════════════════', 'dim']);
+                return lines;
+            })()},
+        ];
+
+        streamPhases(phases, box, 10800);
+    }
+
+    function runDemoSimulation(box) {
+        const phases = [
+            { delay: 0,    phase: '[ 1/7 ] Importing Libraries',    pct: 5, lines: [
+                ['import pandas as pd', 'keyword'],
+                ['import numpy as np', 'keyword'],
+                ['import matplotlib.pyplot as plt', 'keyword'],
+                ['import seaborn as sns', 'keyword'],
+                ['', ''],
+                ['# ── Demo Dataset ─────────────────────', 'dim'],
+                ["df = pd.read_csv('employees.csv')", 'value'],
+                ['✔ Demo dataset loaded  (no file uploaded)', 'success'],
+            ]},
+            { delay: 900,  phase: '[ 2/7 ] Shape & Structure',      pct: 20, lines: [
+                ['', ''],
+                ['# ── df.shape ────────────────────────', 'dim'],
+                ['print(df.shape)   →  (12,850, 18)', 'value'],
+                ['  age          int64', ''], ['  salary       float64', ''],
+                ['  department   object', ''], ['  hire_date    datetime64', ''],
+                ['✔ Structure mapped', 'success'],
+            ]},
+            { delay: 2200, phase: '[ 3/7 ] Missing Value Analysis', pct: 36, lines: [
+                ['', ''],
+                ['# ── df.isnull().sum() ───────────────', 'dim'],
+                ['  age          →  0   ✔', 'success'],
+                ['  salary       →  214 ⚠', 'warn'],
+                ['  hire_date    →  89  ⚠', 'warn'],
+                ['', ''],
+                ["df['salary'].fillna(df['salary'].mean())", 'value'],
+                ["df['hire_date'].fillna(method='ffill')", 'value'],
+                ['✔ 303 missing values handled', 'success'],
+            ]},
+            { delay: 4000, phase: '[ 4/7 ] Statistical Summary',    pct: 53, lines: [
+                ['', ''],
+                ['# ── df.describe() ───────────────────', 'dim'],
+                ['         age       salary', ''],
+                ['  mean   34.2      72,450', ''], ['  std     8.7      18,920', ''],
+                ['  min    22.0      28,000', ''], ['  max    67.0     195,000', ''],
+                ['  skew    0.4       1.82 ⚠', 'warn'],
+                ['✔ Stats computed', 'success'],
+            ]},
+            { delay: 5900, phase: '[ 5/7 ] Outlier Detection (IQR)', pct: 67, lines: [
+                ['', ''],
+                ['# ── IQR Method ──────────────────────', 'dim'],
+                ['Q1=58,000  Q3=86,500  IQR=28,500', ''],
+                ['lower=15,250  upper=129,250', ''],
+                ['outliers detected  →  127 rows ⚠', 'warn'],
+                ['✔ Outlier report generated', 'success'],
+            ]},
+            { delay: 7500, phase: '[ 6/7 ] Correlation Matrix',     pct: 82, lines: [
+                ['', ''],
+                ['# ── Pearson Corr ────────────────────', 'dim'],
+                ['corr = df.select_dtypes(np.number).corr()', 'value'],
+                ['         age    salary   exp', ''],
+                ['age      1.00    0.72   0.68', 'success'],
+                ['salary   0.72    1.00   0.81', 'success'],
+                ['exp      0.68    0.81   1.00', 'success'],
+                ['✔ Correlation matrix ready', 'success'],
+            ]},
+            { delay: 9100, phase: '[ 7/7 ] Visualizations & Insights', pct: 96, lines: [
+                ['', ''],
+                ['plt.hist(df.salary, bins=20)     ✔', 'value'],
+                ['plt.bar(dept_vc.index, ...)       ✔', 'value'],
+                ['sns.heatmap(corr, annot=True)     ✔', 'value'],
+                ['plt.scatter(df.age, df.salary)   ✔', 'value'],
+                ['', ''],
+                ['# ── Insights ────────────────────────', 'dim'],
+                ['→ 12,850 rows · 18 columns', 'success'],
+                ['→ 3 numeric · 8 categorical', 'success'],
+                ['→ 303 missing values filled', 'success'],
+                ['→ 127 outliers flagged', 'warn'],
+                ['→ salary ↔ exp corr: 0.81', 'success'],
+                ['', ''],
+                ['# ════════════════════════════════════', 'dim'],
+                ['#   EDA COMPLETE ✔  DEMO MODE         ', 'success'],
+                ['#   Upload a file for real analysis   ', 'dim'],
+                ['# ════════════════════════════════════', 'dim'],
+            ]},
+        ];
+
+        streamPhases(phases, box, 10800);
+    }
+
+    function streamPhases(phases, box, totalDuration) {
+        phases.forEach(phase => {
+            setTimeout(() => {
+                setPhase(phase.phase, phase.pct);
+                phase.lines.forEach((line, i) => {
+                    setTimeout(() => {
+                        addCodeLine(line[0], line[1], box);
+                    }, i * 75);
+                });
+            }, phase.delay);
         });
-        fileInput.addEventListener('change', updateFileName);
+        setTimeout(() => {
+            setPhase('✔ EDA COMPLETE — All stages done', 100);
+        }, totalDuration);
     }
 
     // ═══════════════════════════════════════════
     // UPLOAD & ANALYZE
     // ═══════════════════════════════════════════
-    const uploadBtn = document.getElementById('uploadBtn');
-    if (uploadBtn) {
-    uploadBtn.addEventListener('click', async () => {
-        const file = fileInput ? fileInput.files[0] : null;
+    document.getElementById('uploadBtn').addEventListener('click', async () => {
+        const file = fileInput.files[0];
         if (!file) {
-            showToast('⚠️ Please select a file first');
-            alert('Please select a CSV or Excel file first.');
+            showToast('⚠️ Select a file');
             return;
         }
 
-        const btn     = document.getElementById('uploadBtn');
+        const btn = document.getElementById('uploadBtn');
         const btnText = document.getElementById('uploadBtnText');
-        if (btn)     btn.disabled = true;
-        if (btnText) btnText.innerHTML = '<span class="spinner"></span>';
-
-        // Open the live panel and clear it
-        if (typeof openCodePanel === 'function') openCodePanel();
-        const panelContent = document.getElementById('codePanelContent');
-        if (panelContent) panelContent.innerHTML = '';
-        const simWrap = document.getElementById('simBtnWrap');
-        if (simWrap) simWrap.style.display = 'none';
+        btn.disabled = true;
+        btnText.innerHTML = '<span class="spinner"></span>';
 
         const statusCard = document.getElementById('uploadStatus');
-        const statusLog  = document.getElementById('statusLog');
-        if (statusCard) statusCard.style.display = 'block';
-        if (statusLog)  statusLog.textContent = '';
+        const statusLog = document.getElementById('statusLog');
+        statusCard.style.display = 'block';
+        statusLog.textContent = '';
 
-        const streamLog = (msg, cls = 'value') => {
+        // Open code panel and stream real logs into it
+        const box = document.getElementById('codePanelContent');
+        box.innerHTML = '';
+        setPhase('// Uploading file...', 5);
+        openCodePanel(false);
+
+        const addLog = (msg, cls) => {
             const time = new Date().toLocaleTimeString();
-            // Write to live code panel
-            if (panelContent) {
-                const line = document.createElement('div');
-                line.className = 'code-line ' + cls;
-                line.textContent = `[${time}] ${msg}`;
-                panelContent.appendChild(line);
-                panelContent.scrollTop = panelContent.scrollHeight;
-            }
-            // Also write to upload status log card
-            if (statusLog) {
-                statusLog.textContent += `[${time}] ${msg}\n`;
-                if (statusLog.parentElement) {
-                    statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
-                }
-            }
+            // mirror to status log
+            statusLog.textContent += `[${time}] ${msg}\n`;
+            statusLog.parentElement.scrollTop = statusLog.parentElement.scrollHeight;
+            // stream to code panel
+            addCodeLine(`[${time}] ${msg}`, cls || '', box);
         };
 
-        streamLog(`📁 File: ${file.name}`, 'keyword');
-        streamLog(`📊 Size: ${(file.size / 1024).toFixed(1)} KB`, 'dim');
-        streamLog(`⚙️  Running EDA pipeline...`, 'section-title');
-        streamLog(`📤 Sending to server...`, 'value');
+        addLog(`📁 File: ${file.name}`);
+        addLog(`📤 Uploading...`);
+        setPhase('[ 1/6 ] Reading file...', 10);
 
         try {
             const formData = new FormData();
@@ -1539,10 +1784,10 @@
             const data = await response.json();
 
             if (!response.ok || data.error) {
-                streamLog(`❌ ERROR: ${data.error || response.statusText}`, 'error');
-                if (btn)     btn.disabled = false;
-                if (btnText) btnText.textContent = '🚀 ANALYZE';
-                if (simWrap) simWrap.style.display = 'flex';
+                addLog(`❌ ${data.error}`, 'error');
+                setPhase('❌ Error during analysis', 0);
+                btn.disabled = false;
+                btnText.textContent = 'RUN ANALYSIS';
                 return;
             }
 
@@ -1553,248 +1798,86 @@
             }
 
             const ov = data.overview;
-            const dq = data.data_quality;
-            const mp = data.missing_handling_process;
-            const stats = data.statistics || {};
-            const corr = data.advanced_visualization?.correlation || {};
+            setPhase('[ 2/6 ] Parsing structure...', 25);
+            addLog(`✔ Dataset: ${ov.rows.toLocaleString()} rows × ${ov.columns} cols`, 'success');
+            addLog(`   Numeric cols    : ${ov.numeric_columns.length}`);
+            addLog(`   Categorical cols: ${ov.categorical_columns.length}`);
+            addLog(`   DateTime cols   : ${ov.datetime_columns.length}`);
 
-            // ── Header ──
-            streamLog(`# ═══════════════════════════════════`, 'dim');
-            streamLog(`#  EDA PIPELINE  v2.0 — REAL DATA`, 'dim');
-            streamLog(`# ═══════════════════════════════════`, 'dim');
-            streamLog(``, '');
-            streamLog(`import pandas as pd`, 'keyword');
-            streamLog(`import numpy as np`, 'keyword');
-            streamLog(`import warnings`, 'keyword');
-            streamLog(`warnings.filterwarnings("ignore")`, 'dim');
-            streamLog(``, '');
-
-            // ── STEP 1: Load ──
-            streamLog(`# ── STEP 1: LOAD DATASET ──`, 'section-title');
-            const ext = file.name.split('.').pop().toLowerCase();
-            streamLog(`df = pd.read_${ext === 'csv' ? 'csv' : 'excel'}("${file.name}")`, 'value');
-            streamLog(`print(f"Shape: {df.shape}")`, 'keyword');
-            streamLog(`→  Shape: (${ov.rows.toLocaleString()} × ${ov.columns})`, 'success');
-            streamLog(`print(df.dtypes)`, 'keyword');
-            streamLog(`→  Numeric: ${ov.numeric_columns.length}  Categorical: ${ov.categorical_columns.length}  DateTime: ${ov.datetime_columns.length}`, 'value');
-            streamLog(``, '');
-
-            // ── STEP 2: Dates ──
-            streamLog(`# ── STEP 2: DATE DETECTION ──`, 'section-title');
-            streamLog(`datetime_cols = detect_date_cols(df)`, 'keyword');
-            if (ov.datetime_columns.length > 0) {
-                streamLog(`→  Detected: [${ov.datetime_columns.map(c => '"'+c+'"').join(', ')}]`, 'success');
-            } else {
-                streamLog(`→  No datetime columns detected ✔`, 'success');
-            }
-            streamLog(``, '');
-
-            // ── STEP 3: Missing ──
-            streamLog(`# ── STEP 3: MISSING VALUE ANALYSIS ──`, 'section-title');
-            streamLog(`missing = df.isnull().sum()`, 'keyword');
-            const missingCols = Object.entries(mp).filter(([,v]) => v.missing_before > 0);
-            if (missingCols.length === 0) {
-                streamLog(`→  No missing values  ✔ Clean`, 'success');
-            } else {
-                missingCols.forEach(([col, val]) => {
-                    const pct = val.missing_pct ? val.missing_pct.toFixed(2) : '0.00';
-                    streamLog(`→  ${col}: ${val.missing_before} (${pct}%)`, 'warn');
-                });
-            }
-            streamLog(``, '');
-            // Fill log
-            missingCols.forEach(([col, val]) => {
-                if (val.col_type === 'Numeric') {
-                    streamLog(`df["${col}"].fillna(df["${col}"].mean())`, 'value');
-                    streamLog(`→  Filled ${val.missing_before} rows with mean = ${val.fill_value}`, 'success');
+            setTimeout(() => {
+                setPhase('[ 3/6 ] Cleaning missing values...', 42);
+                const mp = data.missing_handling_process;
+                const missCols = Object.entries(mp).filter(([,v]) => v.missing_before > 0);
+                if (missCols.length === 0) {
+                    addLog(`✔ No missing values — dataset is clean`, 'success');
                 } else {
-                    streamLog(`df["${col}"].fillna(df["${col}"].mode()[0])`, 'value');
-                    streamLog(`→  Filled ${val.missing_before} rows with mode = "${val.fill_value}"`, 'success');
+                    addLog(`⚠ ${missCols.length} columns with missing values`, 'warn');
+                    missCols.forEach(([col, v]) => {
+                        addLog(`   ${col}: ${v.missing_before} → filled by ${v.method}`, 'value');
+                    });
                 }
-            });
-            streamLog(``, '');
+            }, 300);
 
-            // ── STEP 4: Duplicates ──
-            streamLog(`# ── STEP 4: DUPLICATE CHECK ──`, 'section-title');
-            streamLog(`dupes = df.duplicated().sum()`, 'keyword');
-            const dupes = dq?.duplicates ?? 0;
-            streamLog(`→  Duplicate rows: ${dupes}  ${dupes > 0 ? '⚠' : '✔ Clean'}`, dupes > 0 ? 'warn' : 'success');
-            streamLog(``, '');
-
-            // ── STEP 5: Stats ──
-            streamLog(`# ── STEP 5: DESCRIPTIVE STATS ──`, 'section-title');
-            streamLog(`stats = df.describe()`, 'keyword');
-            Object.entries(stats).slice(0, 5).forEach(([col, s]) => {
-                streamLog(`→  ${col.substring(0,14).padEnd(14)} | mean=${s.mean}  std=${s.std}`, 'value');
-            });
-            streamLog(``, '');
-
-            // ── STEP 6: Outliers ──
-            streamLog(`# ── STEP 6: OUTLIER DETECTION (IQR) ──`, 'section-title');
-            streamLog(`for col in numeric_cols:`, 'keyword');
-            streamLog(`    Q1,Q3 = col.quantile([0.25,0.75])`, 'keyword');
-            streamLog(`    IQR = Q3 - Q1`, 'keyword');
-            const outliers = dq?.outliers || {};
-            Object.entries(outliers).slice(0, 5).forEach(([col, ov2]) => {
-                const cls = ov2.outliers_count > 0 ? 'warn' : 'success';
-                const mark = ov2.outliers_count > 0 ? '⚠' : '✔';
-                streamLog(`→  ${col.substring(0,12).padEnd(12)}: ${ov2.outliers_count.toLocaleString()} outliers ${mark}`, cls);
-            });
-            streamLog(``, '');
-
-            // ── STEP 7: Value counts ──
-            streamLog(`# ── STEP 7: VALUE COUNTS ──`, 'section-title');
-            streamLog(`for col in cat_cols:`, 'keyword');
-            streamLog(`    print(col, df[col].value_counts())`, 'keyword');
-            const vc = data.value_counts || {};
-            Object.entries(vc).slice(0, 4).forEach(([col, counts]) => {
-                const top = Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,3);
-                const total = Object.values(counts).reduce((a,b)=>a+b,0);
-                const summary = top.map(([v,c]) => `${v.substring(0,10)}(${total>0?(c/total*100).toFixed(0):0}%)`).join(' ');
-                streamLog(`→  ${col.substring(0,12).padEnd(12)}: ${summary}`, 'value');
-            });
-            streamLog(``, '');
-
-            // ── STEP 8: Histograms ──
-            streamLog(`# ── STEP 8: HISTOGRAMS ──`, 'section-title');
-            streamLog(`for col in numeric_cols:`, 'keyword');
-            streamLog(`    counts,bins = np.histogram(df[col],bins=20)`, 'keyword');
-            ov.numeric_columns.forEach(col => {
-                streamLog(`→  ${col.substring(0,14).padEnd(14)} histogram → 20 bins ✔`, 'success');
-            });
-            streamLog(``, '');
-
-            // ── STEP 9: Correlation ──
-            streamLog(`# ── STEP 9: CORRELATION MATRIX ──`, 'section-title');
-            streamLog(`corr = df[numeric_cols].corr()`, 'keyword');
-            const corrCols = Object.keys(corr);
-            let corrShown = 0;
-            for (let ci = 0; ci < corrCols.length && corrShown < 4; ci++) {
-                for (let cj = ci+1; cj < corrCols.length && corrShown < 4; cj++) {
-                    const val = corr[corrCols[ci]]?.[corrCols[cj]];
-                    if (val !== undefined) {
-                        const strength = Math.abs(val) >= 0.7 ? 'strong' : Math.abs(val) >= 0.3 ? 'moderate' : 'weak';
-                        streamLog(`→  ${corrCols[ci].substring(0,10)} ↔ ${corrCols[cj].substring(0,10)}: ${val.toFixed(2)} (${strength})`, 'value');
-                        corrShown++;
-                    }
-                }
-            }
-            if (corrCols.length < 2) streamLog(`→  Need 2+ numeric cols for correlation`, 'dim');
-            streamLog(``, '');
-
-            // ── STEP 10: Skewness ──
-            streamLog(`# ── STEP 10: SKEWNESS CHECK ──`, 'section-title');
-            streamLog(`skew = df[numeric_cols].skew()`, 'keyword');
-            Object.entries(stats).slice(0, 5).forEach(([col, s]) => {
-                if (s.skewness !== undefined) {
-                    const label = Math.abs(s.skewness) > 1.5 ? (s.skewness > 0 ? 'right skewed ⚠' : 'left skewed ⚠') : 'approx normal ✔';
-                    const cls = Math.abs(s.skewness) > 1.5 ? 'warn' : 'success';
-                    streamLog(`→  ${col.substring(0,12).padEnd(12)}: skew=${s.skewness}  (${label})`, cls);
-                }
-            });
-            streamLog(``, '');
-
-            // ── STEP 11: Cardinality ──
-            streamLog(`# ── STEP 11: CARDINALITY ──`, 'section-title');
-            streamLog(`print(df.nunique())`, 'keyword');
-            const nuniq = data.nunique || {};
-            Object.entries(nuniq).slice(0, 5).forEach(([col, cnt]) => {
-                const card = cnt === ov.rows ? 'Likely ID' : cnt <= 5 ? 'Low ✔' : cnt <= 50 ? 'Medium' : 'High';
-                streamLog(`→  ${col.substring(0,14).padEnd(14)}: ${cnt.toLocaleString()}  (${card})`, 'value');
-            });
-            streamLog(``, '');
-
-            // ── STEP 12: Auto Insights ──
-            streamLog(`# ── STEP 12: AUTO INSIGHTS ──`, 'section-title');
-            streamLog(`insights = generate_insights(df)`, 'keyword');
-            (data.insights || []).slice(0, 6).forEach(ins => {
-                streamLog(`→  ${ins}`, 'value');
-            });
-            streamLog(``, '');
-
-            // ── STEP 13: Boxplots ──
-            streamLog(`# ── STEP 13: BOXPLOT ANALYSIS ──`, 'section-title');
-            const boxes = data.visualization?.boxplots || {};
-            Object.entries(boxes).slice(0, 5).forEach(([col, b]) => {
-                const oCount = (b.outliers||[]).length;
-                const cls = oCount > 0 ? 'warn' : 'success';
-                const mark = oCount > 0 ? `⚠ ${oCount.toLocaleString()} outliers` : '✔ clean';
-                streamLog(`→  ${col.substring(0,12).padEnd(12)}: Q1=${b.q1}  Md=${b.median}  Q3=${b.q3}  ${mark}`, cls);
-            });
-            streamLog(``, '');
-
-            // ── STEP 14: Scatter pairs ──
-            streamLog(`# ── STEP 14: SCATTER PAIRS ──`, 'section-title');
-            const scatPairs = data.visualization?.scatter_pairs || [];
-            if (scatPairs.length === 0) {
-                streamLog(`→  Need 2+ numeric cols for scatter plots`, 'dim');
-            } else {
-                scatPairs.forEach((pair, i) => {
-                    streamLog(`→  Pair ${i+1}: ${pair.x_col.substring(0,10)} ↔ ${pair.y_col.substring(0,10)}   corr=${pair.corr.toFixed(2)}  pts=${pair.points.length}`, 'value');
+            setTimeout(() => {
+                setPhase('[ 4/6 ] Computing statistics...', 60);
+                const stats = data.statistics || {};
+                const statCols = Object.keys(stats).slice(0, 3);
+                statCols.forEach(col => {
+                    const s = stats[col];
+                    addLog(`   ${col}: mean=${s.mean} std=${s.std} skew=${s.skewness}`, 'value');
                 });
-                streamLog(`→  Scatter data sampled (max 300 pts each) ✔`, 'success');
-            }
-            streamLog(``, '');
+                addLog(`✔ Statistics computed for ${Object.keys(stats).length} columns`, 'success');
+            }, 700);
 
-            // ── STEP 15: Category counts ──
-            streamLog(`# ── STEP 15: CATEGORY COUNT PLOTS ──`, 'section-title');
-            Object.keys(vc).forEach(col => {
-                const cnt = Object.keys(vc[col]).length;
-                streamLog(`→  ${col.substring(0,16).padEnd(16)} → ${cnt} categories plotted`, 'value');
-            });
-            streamLog(``, '');
+            setTimeout(() => {
+                setPhase('[ 5/6 ] Outlier detection (IQR)...', 75);
+                const outliers = data.data_quality?.outliers || {};
+                const oCols = Object.entries(outliers).filter(([,v]) => v.outliers_count > 0);
+                if (oCols.length > 0) {
+                    addLog(`⚠ Outliers in ${oCols.length} columns`, 'warn');
+                    oCols.slice(0, 3).forEach(([col, v]) => {
+                        addLog(`   ${col}: ${v.outliers_count} outliers (IQR bounds: ${v.lower_bound} – ${v.upper_bound})`, 'warn');
+                    });
+                } else {
+                    addLog(`✔ No outliers detected`, 'success');
+                }
+            }, 1100);
 
-            // ── STEP 16: Rendering ──
-            streamLog(`# ── STEP 16: RENDERING ALL CHARTS ──`, 'section-title');
-            streamLog(`→  Quality gauge (doughnut)  ... ✔`, 'success');
-            streamLog(`→  Histogram gallery (${ov.numeric_columns.length})     ... ✔`, 'success');
-            streamLog(`→  Boxplot gallery (${Object.keys(boxes).length})       ... ✔`, 'success');
-            streamLog(`→  Scatter gallery (${scatPairs.length} pairs) ... ✔`, 'success');
-            streamLog(`→  Category count plots (${Object.keys(vc).length})  ... ✔`, 'success');
-            streamLog(`→  Correlation matrix        ... ✔`, 'success');
-            streamLog(`→  Overview stats            ... ✔`, 'success');
-            streamLog(`→  Missing value panels      ... ✔`, 'success');
-            streamLog(`→  Value count tables        ... ✔`, 'success');
-            streamLog(`→  Pivot tables              ... ✔`, 'success');
-            streamLog(``, '');
+            setTimeout(() => {
+                setPhase('[ 6/6 ] Generating charts & insights...', 88);
+                const corr = data.advanced_visualization?.correlation || {};
+                const corrCols = Object.keys(corr);
+                if (corrCols.length >= 2) {
+                    addLog(`   Correlation matrix: ${corrCols.length}×${corrCols.length}`, 'value');
+                }
+                addLog(`   Histograms: ${Object.keys(data.visualization?.histograms || {}).length} charts`, 'value');
+                addLog(`   Value counts: ${Object.keys(data.value_counts || {}).length} columns`, 'value');
+                data.insights.slice(0, 4).forEach(ins => {
+                    addLog(`   ${ins}`, 'success');
+                });
+                addLog(``, '');
+                addLog(`# ════════════════════════════════════`, 'dim');
+                addLog(`#   EDA COMPLETE ✔  ALL DATA READY   `, 'success');
+                addLog(`# ════════════════════════════════════`, 'dim');
+                setPhase('✔ EDA COMPLETE — Dashboard ready', 100);
 
-            // ── STEP 17: Quality score ──
-            streamLog(`# ── STEP 17: DATA QUALITY SCORE ──`, 'section-title');
-            streamLog(`score = calculate_quality_score(df)`, 'keyword');
-            const qs = dq?.quality_score ?? 100;
-            const missPenalty = (100 - qs - Math.min((dupes / ov.rows) * 100, 15)).toFixed(2);
-            const dupePenalty = Math.min((dupes / ov.rows) * 100, 15).toFixed(2);
-            streamLog(`→  Missing penalty:  -${Math.max(0, missPenalty)} pts`, 'dim');
-            streamLog(`→  Duplicate penalty: -${dupePenalty} pts`, 'dim');
-            const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
-            streamLog(`→  Final score: ${qs.toFixed(1)} / 100  Grade: ${grade}`, 'success');
-            streamLog(``, '');
-            streamLog(`# ════════════════════════════════════`, 'dim');
-            streamLog(`✅  EDA COMPLETE — 17 steps passed`, 'success');
-            streamLog(`⏱  Generated at: ${data.generated_at ? new Date(data.generated_at).toLocaleTimeString() : 'N/A'}`, 'dim');
-            streamLog(`📊  All charts & dashboard ready!`, 'success');
-            streamLog(`🖼️  View → Value Counts for all graphs`, 'value');
-            streamLog(`# ════════════════════════════════════`, 'dim');
+                renderAll(data);
+                btn.disabled = false;
+                btnText.textContent = 'RUN ANALYSIS';
+                showToast('✅ Analysis Complete');
 
-            // ── Render EDA accuracy card ──
-            renderEDAAccuracy(data);
-
-            renderAll(data);
-            if (btn)     btn.disabled = false;
-            if (btnText) btnText.textContent = '🚀 ANALYZE';
-            showToast('✅ Analyzed');
-            showSection('overview');
-            setTimeout(() => { if (simWrap) simWrap.style.display = 'flex'; }, 600);
+                setTimeout(() => {
+                    showSection('overview');
+                }, 400);
+            }, 1600);
 
         } catch (err) {
-            streamLog(`💥 ERROR: ${err.message}`, 'error');
-            console.error('Upload error:', err);
-            if (btn)     { btn.disabled = false; }
-            if (btnText) { btnText.textContent = '🚀 ANALYZE'; }
-            if (simWrap) simWrap.style.display = 'flex';
+            addLog(`💥 ${err.message}`, 'error');
+            setPhase('❌ Server error', 0);
+            btn.disabled = false;
+            btnText.textContent = 'RUN ANALYSIS';
         }
-    }); // end uploadBtn click
-    } // end if (uploadBtn)
+    });
 
     // ═══════════════════════════════════════════
     // RENDER ALL
@@ -1809,7 +1892,6 @@
         renderPivot(data);
         renderValueCounts(data);
         populatePredictModel(data);
-        renderVisualization(data);   // NEW: histogram/boxplot/scatter/category/quality
     }
 
     // ═══════════════════════════════════════════
@@ -2307,390 +2389,10 @@
     }
 
     // ═══════════════════════════════════════════
-    // ═══════════════════════════════════════════
-    // EDA ACCURACY CARD — shown below simulation
-    // after real file analysis
-    // ═══════════════════════════════════════════
-    function renderEDAAccuracy(data) {
-        const panel   = document.getElementById('edaAccuracyPanel');
-        const grid    = document.getElementById('edaAccuracyGrid');
-        const scoreEl = document.getElementById('edaAccuracyScore');
-        if (!panel || !grid || !scoreEl) return;
-
-        const ov   = data.overview;
-        const dq   = data.data_quality;
-        const mp   = data.missing_handling_process || {};
-        const qs   = dq?.quality_score ?? 100;
-        const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
-        const gradeColor = qs >= 90 ? '#00e676' : qs >= 75 ? '#ffd740' : qs >= 60 ? '#ff6b35' : '#ff5252';
-
-        const totalMissing = Object.values(mp).reduce((a, v) => a + v.missing_before, 0);
-        const fixedMissing = Object.values(mp).filter(v => v.missing_before > 0 && v.missing_after < v.missing_before).length;
-        const numOutlierCols = Object.values(dq?.outliers || {}).filter(v => v.outliers_count > 0).length;
-        const anomalyCount = Object.keys(dq?.anomalies || {}).length;
-        const corrCols = Object.keys(data.advanced_visualization?.correlation || {}).length;
-
-        // Completeness = % of cells that are non-null
-        const totalCells = ov.rows * ov.columns;
-        const completeness = totalCells > 0 ? Math.round((1 - totalMissing / totalCells) * 1000) / 10 : 100;
-
-        const cells = [
-            { label: 'ROWS',         val: ov.rows.toLocaleString(),        color: '#00e5ff' },
-            { label: 'COLS',         val: ov.columns,                      color: '#00e5ff' },
-            { label: 'NUMERIC',      val: ov.numeric_columns.length,       color: '#00e676' },
-            { label: 'CATEGORICAL',  val: ov.categorical_columns.length,   color: '#7c4dff' },
-            { label: 'COMPLETENESS', val: completeness + '%',              color: completeness >= 99 ? '#00e676' : completeness >= 95 ? '#ffd740' : '#ff5252' },
-            { label: 'DUPLICATES',   val: dq?.duplicates ?? 0,             color: (dq?.duplicates ?? 0) === 0 ? '#00e676' : '#ff5252' },
-            { label: 'OUTLIER COLS', val: numOutlierCols,                  color: numOutlierCols === 0 ? '#00e676' : '#ffd740' },
-            { label: 'ANOMALY COLS', val: anomalyCount,                    color: anomalyCount === 0 ? '#00e676' : '#ffd740' },
-        ];
-
-        grid.innerHTML = cells.map(c => `
-            <div class="eda-acc-cell">
-                <div class="eda-acc-label">${c.label}</div>
-                <div class="eda-acc-val" style="color:${c.color}">${c.val}</div>
-            </div>
-        `).join('');
-
-        scoreEl.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <span style="color:var(--text-dim);">Quality Score</span>
-                <span style="color:${gradeColor};font-size:18px;font-weight:bold;">Grade ${grade}</span>
-            </div>
-            <div style="background:rgba(37,45,61,0.6);border-radius:4px;height:8px;overflow:hidden;margin-bottom:6px;">
-                <div style="height:100%;width:${qs}%;background:${gradeColor};border-radius:4px;transition:width 1s ease;"></div>
-            </div>
-            <div style="display:flex;justify-content:space-between;">
-                <span style="color:var(--text-dim);font-size:9px;">${data.generated_at ? '⏱ ' + new Date(data.generated_at).toLocaleTimeString() : ''}</span>
-                <span style="color:${gradeColor};">${qs.toFixed(1)} / 100</span>
-            </div>
-        `;
-
-        panel.style.display = 'block';
-    }
-
-
-    // DATA VISUALIZATION — Histograms, Boxplots,
-    // Scatter, Category counts, Quality Gauge
-    // ═══════════════════════════════════════════
-    const _vizCharts = {};   // registry to destroy on re-render
-
-    function renderVisualization(data) {
-        // Destroy any existing viz charts
-        Object.values(_vizCharts).forEach(c => { try { c.destroy(); } catch(e){} });
-        Object.keys(_vizCharts).forEach(k => delete _vizCharts[k]);
-
-        renderQualityGauge(data);
-        renderHistGallery(data);
-        renderBoxGallery(data);
-        renderScatterGallery(data);
-        renderCatGallery(data);
-    }
-
-    // ── Quality Gauge ──
-    function renderQualityGauge(data) {
-        const qs    = data.data_quality?.quality_score ?? null;
-        const dupes = data.data_quality?.duplicates ?? 0;
-        const anom  = Object.keys(data.data_quality?.anomalies ?? {}).length;
-        const miss  = Object.values(data.missing_handling_process ?? {}).filter(v => v.missing_before > 0).length;
-
-        if (qs === null) return;
-
-        const scoreEl   = document.getElementById('qualityScoreVal');
-        const gradeEl   = document.getElementById('qualityGrade');
-        const labelEl   = document.getElementById('qualityLabel');
-        const breakEl   = document.getElementById('qualityBreakdown');
-        const canvas    = document.getElementById('qualityGauge');
-
-        if (scoreEl) scoreEl.textContent = Math.round(qs);
-
-        const grade = qs >= 90 ? 'A' : qs >= 75 ? 'B' : qs >= 60 ? 'C' : 'D';
-        const color = qs >= 90 ? '#00e676' : qs >= 75 ? '#ffd740' : qs >= 60 ? '#ff6b35' : '#ff5252';
-        const label = qs >= 90 ? 'Excellent quality' : qs >= 75 ? 'Good quality' : qs >= 60 ? 'Acceptable quality' : 'Poor quality';
-
-        if (gradeEl) { gradeEl.textContent = grade; gradeEl.style.color = color; }
-        if (labelEl) labelEl.textContent = label;
-
-        if (breakEl) {
-            breakEl.innerHTML = `
-                <div class="q-chip ${miss === 0 ? 'green' : 'yellow'}">${miss} cols missing</div>
-                <div class="q-chip ${dupes === 0 ? 'green' : 'red'}">${dupes} duplicates</div>
-                <div class="q-chip ${anom === 0 ? 'green' : 'yellow'}">${anom} anomaly cols</div>
-                <div class="q-chip accent">Score: ${qs.toFixed(1)}</div>
-            `;
-        }
-
-        if (canvas) {
-            if (_vizCharts['quality']) _vizCharts['quality'].destroy();
-            _vizCharts['quality'] = new Chart(canvas.getContext('2d'), {
-                type: 'doughnut',
-                data: {
-                    datasets: [{
-                        data:            [qs, 100 - qs],
-                        backgroundColor: [color, 'rgba(37,45,61,0.5)'],
-                        borderWidth:     0,
-                        circumference:   270,
-                        rotation:        225,
-                    }]
-                },
-                options: {
-                    responsive: false,
-                    cutout: '78%',
-                    plugins: { legend: { display: false }, tooltip: { enabled: false } },
-                    animation: { duration: 1000, easing: 'easeOutQuart' }
-                }
-            });
-        }
-    }
-
-    // ── Histogram Gallery ──
-    function renderHistGallery(data) {
-        const gallery = document.getElementById('histGallery');
-        if (!gallery) return;
-        gallery.innerHTML = '';
-
-        const hists = data.visualization?.histograms ?? {};
-        const cols  = Object.keys(hists);
-
-        if (!cols.length) {
-            gallery.innerHTML = '<p style="color:var(--text-dim)">No numeric columns found.</p>';
-            return;
-        }
-
-        const palette = ['rgba(0,229,255,0.65)', 'rgba(124,77,255,0.65)', 'rgba(255,107,53,0.65)',
-                         'rgba(0,230,118,0.65)',  'rgba(255,215,64,0.65)', 'rgba(255,82,82,0.65)'];
-
-        cols.forEach((col, idx) => {
-            const h    = hists[col];
-            const id   = `hist_${idx}_${Date.now()}`;
-            const wrap = document.createElement('div');
-            wrap.className = 'viz-item';
-            wrap.innerHTML = `
-                <div class="viz-item-title">Histogram — ${col}</div>
-                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
-            `;
-            gallery.appendChild(wrap);
-
-            const ctx = document.getElementById(id).getContext('2d');
-            _vizCharts[id] = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: h.bins.map(b => Number(b).toFixed(1)),
-                    datasets: [{
-                        label: col,
-                        data:  h.counts,
-                        backgroundColor: palette[idx % palette.length],
-                        borderColor:     palette[idx % palette.length].replace('0.65', '0.9'),
-                        borderWidth: 1,
-                        borderRadius: 2,
-                    }]
-                },
-                options: _vizOpts(`${col} distribution`, false)
-            });
-        });
-    }
-
-    // ── Boxplot Gallery (simulated with bar chart) ──
-    function renderBoxGallery(data) {
-        const gallery = document.getElementById('boxplotGallery');
-        if (!gallery) return;
-        gallery.innerHTML = '';
-
-        const boxes = data.visualization?.boxplots ?? {};
-        const cols  = Object.keys(boxes);
-
-        if (!cols.length) {
-            gallery.innerHTML = '<p style="color:var(--text-dim)">No boxplot data available.</p>';
-            return;
-        }
-
-        cols.forEach((col, idx) => {
-            const b  = boxes[col];
-            const id = `box_${idx}_${Date.now()}`;
-            const wrap = document.createElement('div');
-            wrap.className = 'viz-item';
-
-            // Show IQR, whiskers and outlier count as mini stats
-            const outlierCount = (b.outliers || []).length;
-            wrap.innerHTML = `
-                <div class="viz-item-title">Boxplot — ${col}</div>
-                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
-                <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;font-family:var(--font-mono);font-size:9px;color:var(--text-dim);">
-                    <span>Min <b style="color:var(--accent)">${b.min}</b></span>
-                    <span>Q1 <b style="color:var(--accent)">${b.q1}</b></span>
-                    <span>Md <b style="color:var(--green)">${b.median}</b></span>
-                    <span>Q3 <b style="color:var(--accent)">${b.q3}</b></span>
-                    <span>Max <b style="color:var(--accent)">${b.max}</b></span>
-                    <span style="color:${outlierCount>0?'var(--yellow)':'var(--text-dim)'}">⚠ ${outlierCount} outliers</span>
-                </div>
-            `;
-            gallery.appendChild(wrap);
-
-            // Render as floating bars: whisker, box, median line
-            const ctx = document.getElementById(id).getContext('2d');
-            _vizCharts[id] = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: [col],
-                    datasets: [
-                        // Lower whisker (transparent fill, just to offset)
-                        { label: 'Min',    data: [b.min],            backgroundColor: 'transparent', borderColor: 'transparent', borderWidth: 0 },
-                        // IQR Box
-                        { label: 'IQR',    data: [b.q3 - b.q1],    backgroundColor: 'rgba(0,229,255,0.35)', borderColor: 'rgba(0,229,255,0.8)', borderWidth: 2 },
-                        // Median line
-                        { label: 'Median', data: [b.median - b.q1], backgroundColor: 'rgba(0,230,118,0.9)', borderColor: 'rgba(0,230,118,1)', borderWidth: 0 },
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    indexAxis: 'y',
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                label: (ctx) => {
-                                    const labels = [`Min: ${b.min}`, `Q1: ${b.q1}`, `Median: ${b.median}`, `Q3: ${b.q3}`, `Max: ${b.max}`, `Outliers: ${outlierCount}`];
-                                    return labels;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        x: { stacked: true, ticks: { color: '#7986a3', font: { size: 10 } }, grid: { color: 'rgba(37,45,61,0.5)' } },
-                        y: { stacked: true, ticks: { color: '#7986a3' }, grid: { display: false } }
-                    }
-                }
-            });
-        });
-    }
-
-    // ── Scatter Gallery ──
-    function renderScatterGallery(data) {
-        const gallery = document.getElementById('scatterGallery');
-        if (!gallery) return;
-        gallery.innerHTML = '';
-
-        const pairs = data.visualization?.scatter_pairs ?? [];
-
-        if (!pairs.length) {
-            gallery.innerHTML = '<p style="color:var(--text-dim)">Need at least 2 numeric columns for scatter plots.</p>';
-            return;
-        }
-
-        const colors = ['rgba(0,229,255,0.5)', 'rgba(124,77,255,0.5)', 'rgba(255,107,53,0.5)', 'rgba(0,230,118,0.5)'];
-
-        pairs.forEach((pair, idx) => {
-            const id   = `scat_${idx}_${Date.now()}`;
-            const corr = pair.corr;
-            const strength = Math.abs(corr) >= 0.7 ? 'Strong' : Math.abs(corr) >= 0.3 ? 'Moderate' : 'Weak';
-            const corrColor = Math.abs(corr) >= 0.7 ? 'var(--green)' : Math.abs(corr) >= 0.3 ? 'var(--yellow)' : 'var(--text-dim)';
-
-            const wrap = document.createElement('div');
-            wrap.className = 'viz-item';
-            wrap.innerHTML = `
-                <div class="viz-item-title">${pair.x_col} vs ${pair.y_col}</div>
-                <div style="font-family:var(--font-mono);font-size:10px;margin-bottom:8px;color:${corrColor}">
-                    corr = ${corr.toFixed(3)} — ${strength}
-                </div>
-                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
-            `;
-            gallery.appendChild(wrap);
-
-            const ctx = document.getElementById(id).getContext('2d');
-            _vizCharts[id] = new Chart(ctx, {
-                type: 'scatter',
-                data: {
-                    datasets: [{
-                        label: `${pair.x_col} vs ${pair.y_col}`,
-                        data:  pair.points,
-                        backgroundColor: colors[idx % colors.length],
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                    }]
-                },
-                options: _vizOpts(`${pair.x_col} vs ${pair.y_col}`, true, pair.x_col, pair.y_col)
-            });
-        });
-    }
-
-    // ── Category Count Gallery ──
-    function renderCatGallery(data) {
-        const gallery = document.getElementById('catGallery');
-        if (!gallery) return;
-        gallery.innerHTML = '';
-
-        const vc   = data.value_counts ?? {};
-        const cols = Object.keys(vc);
-
-        if (!cols.length) {
-            gallery.innerHTML = '<p style="color:var(--text-dim)">No categorical columns found.</p>';
-            return;
-        }
-
-        const palette = ['rgba(124,77,255,0.65)', 'rgba(255,107,53,0.65)', 'rgba(0,229,255,0.65)',
-                         'rgba(255,215,64,0.65)',  'rgba(0,230,118,0.65)',  'rgba(255,82,82,0.65)'];
-
-        cols.forEach((col, idx) => {
-            const counts = vc[col];
-            const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 15);
-            const id     = `cat_${idx}_${Date.now()}`;
-
-            const wrap = document.createElement('div');
-            wrap.className = 'viz-item';
-            wrap.innerHTML = `
-                <div class="viz-item-title">Count — ${col} (top ${sorted.length})</div>
-                <div class="viz-canvas-wrap"><canvas id="${id}"></canvas></div>
-            `;
-            gallery.appendChild(wrap);
-
-            const ctx = document.getElementById(id).getContext('2d');
-            _vizCharts[id] = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: sorted.map(e => e[0]),
-                    datasets: [{
-                        label: col,
-                        data:  sorted.map(e => e[1]),
-                        backgroundColor: palette[idx % palette.length],
-                        borderColor:     palette[idx % palette.length].replace('0.65','0.9'),
-                        borderWidth: 1,
-                        borderRadius: 3,
-                    }]
-                },
-                options: _vizOpts(`${col} counts`, false)
-            });
-        });
-    }
-
-    // ── Shared chart options for viz gallery ──
-    function _vizOpts(title, isScatter, xLabel, yLabel) {
-        const base = {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                title:  { display: false },
-            },
-            scales: {
-                x: {
-                    ticks: { color: '#7986a3', font: { size: 9 }, maxRotation: 45 },
-                    grid:  { color: 'rgba(37,45,61,0.4)' },
-                    title: isScatter && xLabel ? { display: true, text: xLabel, color: '#7986a3', font: { size: 9 } } : undefined,
-                },
-                y: {
-                    ticks: { color: '#7986a3', font: { size: 9 } },
-                    grid:  { color: 'rgba(37,45,61,0.4)' },
-                    title: isScatter && yLabel ? { display: true, text: yLabel, color: '#7986a3', font: { size: 9 } } : undefined,
-                }
-            },
-            animation: { duration: 600, easing: 'easeOutQuart' }
-        };
-        return base;
-    }
-
-    // ═══════════════════════════════════════════
     // INIT
     // ═══════════════════════════════════════════
     renderWorkspaces();
 </script>
+
+</body>
+</html>
