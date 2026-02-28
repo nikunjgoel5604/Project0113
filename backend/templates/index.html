@@ -463,6 +463,180 @@
             margin-bottom: 12px;
         }
 
+        /* ── RICH MISSING PANEL COMPONENTS ── */
+        .mv-col-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 10px;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+        .mv-col-name {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--accent);
+            font-weight: bold;
+        }
+        .mv-col-badge {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            padding: 2px 8px;
+            border-radius: 3px;
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+        }
+        .mv-col-badge.numeric   { border-color: var(--accent);  color: var(--accent); }
+        .mv-col-badge.cat       { border-color: var(--yellow);  color: var(--yellow); }
+        .mv-missing-count {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--red);
+        }
+        .mv-bar-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 8px 0;
+        }
+        .mv-bar-track {
+            flex: 1;
+            height: 6px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .mv-bar-fill {
+            height: 100%;
+            border-radius: 4px;
+            transition: width 0.8s ease;
+        }
+        .mv-bar-fill.red    { background: var(--red); }
+        .mv-bar-fill.green  { background: var(--green); }
+        .mv-bar-fill.yellow { background: var(--yellow); }
+        .mv-bar-pct {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--text-dim);
+            min-width: 38px;
+            text-align: right;
+        }
+        .mv-detail-row {
+            display: flex;
+            gap: 6px;
+            align-items: flex-start;
+            margin-top: 6px;
+            font-size: 12px;
+            color: var(--text-dim);
+            flex-wrap: wrap;
+        }
+        .mv-detail-key {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            min-width: 80px;
+        }
+        .mv-detail-val {
+            color: var(--text);
+            font-size: 12px;
+        }
+        .mv-strategy-box {
+            background: rgba(0,229,255,0.05);
+            border: 1px solid rgba(0,229,255,0.15);
+            border-radius: 4px;
+            padding: 10px 12px;
+            margin-top: 10px;
+            font-size: 12px;
+        }
+        .mv-strategy-label {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 4px;
+        }
+        .mv-strategy-val {
+            color: var(--text);
+            font-size: 12px;
+            line-height: 1.5;
+        }
+        .mv-reason-box {
+            background: rgba(124,77,255,0.07);
+            border: 1px solid rgba(124,77,255,0.2);
+            border-radius: 4px;
+            padding: 8px 12px;
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--text-dim);
+            font-style: italic;
+        }
+        .mv-indicator-tag {
+            display: inline-block;
+            font-family: var(--font-mono);
+            font-size: 10px;
+            background: rgba(255,215,64,0.1);
+            border: 1px solid rgba(255,215,64,0.3);
+            color: var(--yellow);
+            padding: 2px 8px;
+            border-radius: 3px;
+            margin-top: 8px;
+        }
+        .mv-section-label {
+            font-family: var(--font-mono);
+            font-size: 10px;
+            letter-spacing: 2px;
+            color: var(--text-dim);
+            text-transform: uppercase;
+            margin: 16px 0 8px;
+            padding-bottom: 4px;
+            border-bottom: 1px solid var(--border);
+        }
+        .mv-after-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 10px;
+            margin-top: 12px;
+        }
+        .mv-after-cell {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 5px;
+            padding: 10px;
+        }
+        .mv-after-cell-title {
+            font-family: var(--font-mono);
+            font-size: 9px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            color: var(--text-dim);
+            margin-bottom: 6px;
+        }
+        .mv-vc-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: var(--text-dim);
+            padding: 2px 0;
+            border-bottom: 1px solid rgba(37,45,61,0.4);
+        }
+        .mv-vc-item:last-child { border-bottom: none; }
+        .mv-vc-val { color: var(--text); font-family: var(--font-mono); font-size: 10px; }
+        .mv-vc-cnt { color: var(--accent2); font-family: var(--font-mono); font-size: 10px; }
+        .mv-no-missing {
+            text-align: center;
+            padding: 40px 20px;
+            color: var(--green);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            letter-spacing: 1px;
+        }
+        @media (max-width: 768px) {
+            .mv-after-grid { grid-template-columns: 1fr; }
+        }
+
         /* MISSING BARS */
         .missing-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 12px; }
         .missing-col-name { width: 160px; color: var(--text-dim); font-family: var(--font-mono); font-size: 11px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -698,18 +872,145 @@
             color: var(--accent);
         }
 
+        /* ════════════════════════════════════
+           VIEW DATASET SECTION
+        ════════════════════════════════════ */
+        .vd-mode-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 10px;
+            margin-bottom: 24px;
+        }
+        .vd-mode-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 14px 12px;
+            cursor: pointer;
+            transition: all 0.18s;
+            text-align: center;
+            position: relative;
+            overflow: hidden;
+        }
+        .vd-mode-card::before {
+            content: '';
+            position: absolute; top: 0; left: 0; right: 0; height: 2px;
+            background: var(--accent); opacity: 0; transition: opacity 0.18s;
+        }
+        .vd-mode-card:hover, .vd-mode-card.active {
+            border-color: var(--accent);
+            background: rgba(0,229,255,0.05);
+        }
+        .vd-mode-card:hover::before, .vd-mode-card.active::before { opacity: 1; }
+        .vd-mode-icon { font-size: 20px; margin-bottom: 6px; }
+        .vd-mode-title {
+            font-family: var(--font-mono); font-size: 11px;
+            color: var(--accent); letter-spacing: 1px; text-transform: uppercase;
+        }
+        .vd-mode-desc { font-size: 11px; color: var(--text-dim); margin-top: 3px; line-height: 1.4; }
+
+        /* Sub-option pills */
+        .vd-sub-bar {
+            display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
+            padding: 14px 16px;
+            background: var(--surface2); border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .vd-sub-label {
+            font-family: var(--font-mono); font-size: 10px;
+            color: var(--text-dim); letter-spacing: 1px; text-transform: uppercase;
+            display: flex; align-items: center; margin-right: 6px; white-space: nowrap;
+        }
+        .vd-pill {
+            font-family: var(--font-mono); font-size: 11px; letter-spacing: 1px;
+            padding: 7px 16px; border-radius: 4px; border: 1px solid var(--border);
+            background: transparent; color: var(--text-dim); cursor: pointer;
+            transition: all 0.15s; text-transform: uppercase;
+        }
+        .vd-pill:hover { border-color: var(--accent); color: var(--accent); }
+        .vd-pill.active {
+            background: var(--accent); border-color: var(--accent);
+            color: #000; font-weight: bold;
+        }
+        /* Mode-2 pills use accent2 */
+        .vd-pill.accent2.active { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+        /* Mode-3 uses red/warn tones */
+        .vd-pill.warn.active    { background: var(--yellow); border-color: var(--yellow); color: #000; }
+
+        /* Stats bar */
+        .vd-stats-bar {
+            display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px;
+        }
+        .vd-stat-chip {
+            font-family: var(--font-mono); font-size: 11px; padding: 5px 12px;
+            border-radius: 4px; border: 1px solid var(--border); color: var(--text-dim);
+            background: var(--surface2);
+        }
+        .vd-stat-chip span { color: var(--accent); }
+        .vd-stat-chip.warn span { color: var(--yellow); }
+        .vd-stat-chip.success span { color: var(--green); }
+        .vd-stat-chip.red span { color: var(--red); }
+
+        /* Table wrapper */
+        .vd-table-wrap {
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+        }
+        .vd-table {
+            width: 100%; border-collapse: collapse;
+            font-size: 12px; font-family: var(--font-mono);
+        }
+        .vd-table thead th {
+            background: var(--surface2);
+            font-size: 10px; letter-spacing: 1px; text-transform: uppercase;
+            color: var(--accent); padding: 10px 12px; text-align: left;
+            border-bottom: 1px solid var(--border);
+            position: sticky; top: 0; z-index: 2;
+            white-space: nowrap;
+        }
+        .vd-table thead th.row-idx { color: var(--text-dim); width: 50px; }
+        .vd-table tbody td {
+            padding: 8px 12px; border-bottom: 1px solid rgba(37,45,61,0.5);
+            color: var(--text-dim); white-space: nowrap; max-width: 180px;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .vd-table tbody tr:hover td { background: rgba(0,229,255,0.03); color: var(--text); }
+        .vd-table tbody td.missing-cell {
+            color: var(--red); background: rgba(255,82,82,0.07);
+            font-style: italic;
+        }
+        .vd-table tbody td.row-idx {
+            color: var(--text-dim); font-size: 10px; opacity: 0.6;
+        }
+
+        /* Missing mode highlight */
+        .vd-missing-badge {
+            display: inline-block; background: rgba(255,82,82,0.15);
+            border: 1px solid var(--red); color: var(--red);
+            font-size: 9px; padding: 1px 6px; border-radius: 3px;
+            margin-left: 4px; vertical-align: middle;
+        }
+        .vd-empty-state {
+            text-align: center; padding: 60px 20px;
+            color: var(--text-dim); font-family: var(--font-mono); font-size: 12px;
+        }
+        .vd-empty-icon { font-size: 40px; margin-bottom: 12px; }
+
         /* RESPONSIVE */
         @media (max-width: 1200px) {
             .shell { grid-template-columns: 1fr; }
             .sidebar { display: none; }
             .stat-grid { grid-template-columns: repeat(2, 1fr); }
             .dashboard-grid { grid-template-columns: 1fr; }
+            .vd-mode-grid { grid-template-columns: repeat(2, 1fr); }
         }
 
         @media (max-width: 768px) {
             .main { padding: 16px; }
             .card { padding: 16px; }
             .code-panel { width: 100%; right: -100%; }
+            .vd-mode-grid { grid-template-columns: 1fr 1fr; }
         }
     </style>
 </head>
@@ -751,6 +1052,9 @@
             <div class="nav-label">📊 Analysis</div>
             <a class="nav-item" data-section="overview" onclick="showSection('overview')">
                 <span class="icon">📈</span> Overview
+            </a>
+            <a class="nav-item" data-section="viewdata" onclick="showSection('viewdata')">
+                <span class="icon">🗃️</span> View Dataset
             </a>
             <a class="nav-item" data-section="values" onclick="showSection('values')">
                 <span class="icon">📋</span> Value Counts
@@ -904,6 +1208,71 @@
                         </thead>
                         <tbody id="colOverviewBody"></tbody>
                     </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- VIEW DATASET SECTION -->
+        <section id="section-viewdata" class="section">
+            <div class="page-header">
+                <h2>// VIEW_DATASET</h2>
+                <p>Explore your data with head, tail, and missing-value filters</p>
+            </div>
+
+            <!-- 4 Mode Cards -->
+            <div class="vd-mode-grid">
+                <div class="vd-mode-card active" id="vdCard1" onclick="vdSelectMode(1)">
+                    <div class="vd-mode-icon">⬆</div>
+                    <div class="vd-mode-title">df.head()</div>
+                    <div class="vd-mode-desc">Top rows from the beginning of dataset</div>
+                </div>
+                <div class="vd-mode-card" id="vdCard2" onclick="vdSelectMode(2)">
+                    <div class="vd-mode-icon">⬇</div>
+                    <div class="vd-mode-title">df.tail()</div>
+                    <div class="vd-mode-desc">Bottom rows from end of dataset</div>
+                </div>
+                <div class="vd-mode-card" id="vdCard3" onclick="vdSelectMode(3)">
+                    <div class="vd-mode-icon">⚠</div>
+                    <div class="vd-mode-title">Missing Rows</div>
+                    <div class="vd-mode-desc">Only rows & columns with null/missing values</div>
+                </div>
+                <div class="vd-mode-card" id="vdCard4" onclick="vdSelectMode(4)">
+                    <div class="vd-mode-icon">🔎</div>
+                    <div class="vd-mode-title">Custom Slice</div>
+                    <div class="vd-mode-desc">Pick any start & end row range manually</div>
+                </div>
+            </div>
+
+            <!-- Sub-options bar (dynamic) -->
+            <div class="vd-sub-bar" id="vdSubBar">
+                <span class="vd-sub-label" id="vdSubLabel">df.head() — view:</span>
+                <button class="vd-pill active" id="vdPill1" onclick="vdSetSlice('100')">100% — Full</button>
+                <button class="vd-pill"        id="vdPill2" onclick="vdSetSlice('75')">75%</button>
+                <button class="vd-pill"        id="vdPill3" onclick="vdSetSlice('50')">50%</button>
+                <button class="vd-pill"        id="vdPill4" onclick="vdSetSlice('25')">25%</button>
+            </div>
+
+            <!-- Custom range row (hidden unless mode 4) -->
+            <div id="vdCustomBar" style="display:none; margin-bottom:16px;">
+                <div class="vd-sub-bar" style="align-items:center; gap:12px;">
+                    <span class="vd-sub-label">Start row:</span>
+                    <input type="number" id="vdRangeStart" class="form-input" style="width:90px;padding:6px 10px;font-size:12px;" value="0" min="0">
+                    <span class="vd-sub-label">End row:</span>
+                    <input type="number" id="vdRangeEnd" class="form-input" style="width:90px;padding:6px 10px;font-size:12px;" value="100" min="1">
+                    <button class="btn btn-primary btn-sm" onclick="vdRenderTable()">Apply</button>
+                </div>
+            </div>
+
+            <!-- Stats chips -->
+            <div class="vd-stats-bar" id="vdStatsBar"></div>
+
+            <!-- Table -->
+            <div class="card" style="padding:0; overflow:hidden;">
+                <div id="vdTableWrap" style="max-height:600px; overflow:auto;">
+                    <div class="vd-empty-state">
+                        <div class="vd-empty-icon">📂</div>
+                        <div>Upload a dataset to view it here</div>
+                    </div>
                 </div>
             </div>
         </section>
@@ -1888,6 +2257,7 @@
         renderPivot(data);
         renderValueCounts(data);
         populatePredictModel(data);
+        initViewDataset(data);
     }
 
     // ═══════════════════════════════════════════
@@ -1983,69 +2353,522 @@
         }
     }
 
+    // ─────────────────────────────────────────────────────────────
+    //  📋  BEFORE CLEANING
+    //  Shows every column AND row affected by missing values
+    // ─────────────────────────────────────────────────────────────
     function renderMissingBefore(d, panelDiv) {
-        const mp = d.missing_handling_process;
+        const mp   = d.missing_handling_process;
+        const ma   = d.missing_analysis;          // rich analysis object from backend
+        const rows = d.overview.rows;
+
+        // Summary counts (prefer rich analysis if available)
+        const totalMissingCols  = ma ? ma.totals.missing_columns
+                                     : Object.values(mp).filter(v => v.missing_before > 0).length;
+        const totalMissingCells = ma ? ma.totals.missing_cells
+                                     : Object.values(mp).reduce((a, v) => a + v.missing_before, 0);
+
         let html = `
-            <div class="mv-view-title">📋 BEFORE CLEANING</div>
+            <div class="mv-view-title">📋 DATASET STATE BEFORE CLEANING</div>
             <div class="mv-summary">
-                <div class="mv-chip red">${Object.values(mp).filter(v => v.missing_before > 0).length} columns</div>
-                <div class="mv-chip yellow">${Object.values(mp).reduce((a, v) => a + v.missing_before, 0)} total</div>
+                <div class="mv-chip red">🔴 ${totalMissingCols} columns with missing</div>
+                <div class="mv-chip yellow">⚠ ${totalMissingCells.toLocaleString()} total missing cells</div>
+                <div class="mv-chip">${rows.toLocaleString()} total rows</div>
             </div>
         `;
 
-        Object.entries(mp).forEach(([col, val]) => {
-            if (val.missing_before === 0) return;
-            const pct = ((val.missing_before / d.overview.rows) * 100).toFixed(1);
-            html += `
-                <div class="mv-block">
-                    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-                        <span style="color:var(--accent);">${col}</span>
-                        <span style="color:var(--red);">${val.missing_before} (${pct}%)</span>
+        // Collect all columns that have missing values
+        const missingEntries = Object.entries(mp).filter(([, v]) => v.missing_before > 0);
+
+        if (missingEntries.length === 0) {
+            html += `<div class="mv-no-missing">✅ Dataset has NO missing values — perfectly clean!</div>`;
+            panelDiv.innerHTML = html;
+            return;
+        }
+
+        // Sort by most missing first
+        missingEntries.sort((a, b) => b[1].missing_before - a[1].missing_before);
+
+        // ── Numeric columns first ──────────────────────────────
+        const numericMissing = missingEntries.filter(([, v]) => v.col_type === 'Numeric');
+        const catMissing     = missingEntries.filter(([, v]) => v.col_type !== 'Numeric');
+
+        if (numericMissing.length > 0) {
+            html += `<div class="mv-section-label">🔢 Numeric Columns — Missing Values</div>`;
+            numericMissing.forEach(([col, val]) => {
+                const pct     = val.missing_pct !== undefined ? val.missing_pct.toFixed(1) : ((val.missing_before / rows) * 100).toFixed(1);
+                const barPct  = Math.min(100, parseFloat(pct));
+                const skew    = val.skewness !== undefined ? val.skewness : null;
+                const sampleMissing = val.sample_missing_rows || [];
+
+                // Value counts (show existing values before cleaning)
+                const vcBefore = val.vc_before || {};
+                let vcHtml = '';
+                const vcEntries = Object.entries(vcBefore).filter(([k]) => k !== 'nan' && k !== 'NaN' && k !== 'None').slice(0, 4);
+                vcEntries.forEach(([k, cnt]) => {
+                    vcHtml += `<div class="mv-vc-item"><span class="mv-vc-val">${k}</span><span class="mv-vc-cnt">${cnt}</span></div>`;
+                });
+
+                html += `
+                    <div class="mv-block">
+                        <div class="mv-col-header">
+                            <span class="mv-col-name">${col}</span>
+                            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <span class="mv-col-badge numeric">NUMERIC</span>
+                                <span class="mv-missing-count">${val.missing_before.toLocaleString()} missing</span>
+                            </div>
+                        </div>
+
+                        <div class="mv-bar-row">
+                            <div class="mv-bar-track">
+                                <div class="mv-bar-fill red" style="width:${barPct}%"></div>
+                            </div>
+                            <span class="mv-bar-pct">${pct}%</span>
+                        </div>
+
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
+                            <div>
+                                <div class="mv-detail-key">Missing Rows</div>
+                                <div class="mv-detail-val" style="color:var(--red);font-family:var(--font-mono);font-size:12px;">
+                                    ${val.missing_before.toLocaleString()} / ${rows.toLocaleString()}
+                                </div>
+                                ${sampleMissing.length > 0 ? `
+                                <div style="margin-top:4px;font-size:10px;color:var(--text-dim);font-family:var(--font-mono);">
+                                    Row indices: ${sampleMissing.slice(0,5).join(', ')}${sampleMissing.length > 5 ? '…' : ''}
+                                </div>` : ''}
+                            </div>
+                            <div>
+                                <div class="mv-detail-key">Skewness</div>
+                                <div class="mv-detail-val" style="font-family:var(--font-mono);font-size:12px;">
+                                    ${skew !== null ? skew.toFixed(4) : '—'}
+                                    ${skew !== null ? `<span style="color:var(--text-dim);font-size:10px;"> (${Math.abs(skew) < 0.5 ? 'symmetric' : 'skewed'})</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+
+                        ${vcEntries.length > 0 ? `
+                        <div style="margin-top:10px;">
+                            <div class="mv-detail-key" style="margin-bottom:6px;">Existing Values (before cleaning)</div>
+                            ${vcHtml}
+                        </div>` : ''}
                     </div>
-                    <div class="progress-wrap">
-                        <div class="progress-fill" style="width:${pct}%;background:var(--red);"></div>
+                `;
+            });
+        }
+
+        // ── Categorical columns ────────────────────────────────
+        if (catMissing.length > 0) {
+            html += `<div class="mv-section-label">📝 Categorical Columns — Missing Values</div>`;
+            catMissing.forEach(([col, val]) => {
+                const pct    = val.missing_pct !== undefined ? val.missing_pct.toFixed(1) : ((val.missing_before / rows) * 100).toFixed(1);
+                const barPct = Math.min(100, parseFloat(pct));
+                const sampleMissing = val.sample_missing_rows || [];
+
+                const vcBefore = val.vc_before || {};
+                let vcHtml = '';
+                const vcEntries = Object.entries(vcBefore).filter(([k]) => k !== 'nan' && k !== 'NaN' && k !== 'None').slice(0, 4);
+                vcEntries.forEach(([k, cnt]) => {
+                    vcHtml += `<div class="mv-vc-item"><span class="mv-vc-val">${k}</span><span class="mv-vc-cnt">${cnt}</span></div>`;
+                });
+
+                html += `
+                    <div class="mv-block">
+                        <div class="mv-col-header">
+                            <span class="mv-col-name">${col}</span>
+                            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <span class="mv-col-badge cat">CATEGORICAL</span>
+                                <span class="mv-missing-count">${val.missing_before.toLocaleString()} missing</span>
+                            </div>
+                        </div>
+
+                        <div class="mv-bar-row">
+                            <div class="mv-bar-track">
+                                <div class="mv-bar-fill red" style="width:${barPct}%"></div>
+                            </div>
+                            <span class="mv-bar-pct">${pct}%</span>
+                        </div>
+
+                        <div style="margin-top:8px;">
+                            <div class="mv-detail-key">Missing Rows</div>
+                            <div class="mv-detail-val" style="color:var(--red);font-family:var(--font-mono);font-size:12px;">
+                                ${val.missing_before.toLocaleString()} / ${rows.toLocaleString()}
+                            </div>
+                            ${sampleMissing.length > 0 ? `
+                            <div style="margin-top:4px;font-size:10px;color:var(--text-dim);font-family:var(--font-mono);">
+                                Row indices: ${sampleMissing.slice(0,5).join(', ')}${sampleMissing.length > 5 ? '…' : ''}
+                            </div>` : ''}
+                        </div>
+
+                        ${vcEntries.length > 0 ? `
+                        <div style="margin-top:10px;">
+                            <div class="mv-detail-key" style="margin-bottom:6px;">Existing Values (before cleaning)</div>
+                            ${vcHtml}
+                        </div>` : ''}
                     </div>
-                </div>
-            `;
-        });
+                `;
+            });
+        }
 
         panelDiv.innerHTML = html;
     }
 
+
+    // ─────────────────────────────────────────────────────────────
+    //  ⚙️  HANDLING STRATEGY
+    //  Shows exactly HOW each missing column is treated & WHY
+    // ─────────────────────────────────────────────────────────────
     function renderMissingHandling(d, panelDiv) {
-        const mp = d.missing_handling_process;
-        let html = `<div class="mv-view-title">⚙️ HANDLING STRATEGY</div>`;
+        const mp   = d.missing_handling_process;
+        const rows = d.overview.rows;
 
-        Object.entries(mp).forEach(([col, val]) => {
-            if (val.missing_before === 0) return;
-            html += `
-                <div class="mv-block">
-                    <div style="color:var(--accent);font-size:12px;margin-bottom:6px;">${col}</div>
-                    <div style="color:var(--text-dim);">→ ${val.fill_strategy || 'No action'}</div>
-                </div>
-            `;
-        });
+        const THRESHOLD = 5.0;  // 5 % threshold
+
+        const missingEntries = Object.entries(mp).filter(([, v]) => v.missing_before > 0);
+        missingEntries.sort((a, b) => b[1].missing_before - a[1].missing_before);
+
+        const numericMissing = missingEntries.filter(([, v]) => v.col_type === 'Numeric');
+        const catMissing     = missingEntries.filter(([, v]) => v.col_type !== 'Numeric');
+
+        let html = `
+            <div class="mv-view-title">⚙️ HANDLING STRATEGY — How Each Column Is Cleaned</div>
+            <div class="mv-summary">
+                <div class="mv-chip">Threshold: ${THRESHOLD}% missing</div>
+                <div class="mv-chip accent2">Numeric: Mean/Median (skewness-aware)</div>
+                <div class="mv-chip yellow">Categorical: Mode / "Unknown"</div>
+            </div>
+        `;
+
+        if (missingEntries.length === 0) {
+            html += `<div class="mv-no-missing">✅ No missing values — no handling needed!</div>`;
+            panelDiv.innerHTML = html;
+            return;
+        }
+
+        // ── NUMERIC section ────────────────────────────────────
+        if (numericMissing.length > 0) {
+            html += `<div class="mv-section-label">🔢 Numerical Missing Value Handling</div>`;
+
+            numericMissing.forEach(([col, val]) => {
+                const missingRatio  = val.missing_ratio !== undefined ? val.missing_ratio : (val.missing_before / rows);
+                const missingPct    = val.missing_pct !== undefined ? val.missing_pct.toFixed(2) : (missingRatio * 100).toFixed(2);
+                const skew          = val.skewness !== undefined ? val.skewness : null;
+                const fillVal       = val.fill_value;
+                const fillStrategy  = val.fill_strategy || val.method || '—';
+                const reason        = val.strategy_reason || '';
+                const indicatorCol  = val.indicator_col;
+                const willDrop      = val.will_drop_rows;
+                const impStrat      = val.impute_strategy || '';
+
+                // Determine what strategy was used
+                const isDropRows    = willDrop || (missingRatio < 0.05);
+                const isMean        = !isDropRows && (skew !== null && Math.abs(skew) < 0.5);
+                const isMedian      = !isDropRows && !isMean;
+
+                html += `
+                    <div class="mv-block">
+                        <div class="mv-col-header">
+                            <span class="mv-col-name">${col}</span>
+                            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <span class="mv-col-badge numeric">NUMERIC</span>
+                                <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-dim);">
+                                    ${val.missing_before} missing (${missingPct}%)
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Step-by-step decision flow -->
+                        <div style="margin-top:10px;">
+
+                            <!-- Step 1: Check missing % -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;">1</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Check Missing %</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        Missing ratio = <span style="color:var(--yellow);font-family:var(--font-mono);">${missingPct}%</span>
+                                        vs threshold = <span style="color:var(--accent);font-family:var(--font-mono);">${THRESHOLD}%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step 2: Decision -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;">2</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Decision</div>
+                                    ${isDropRows ? `
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        <span style="color:var(--red);">Missing &lt; 5%</span> →
+                                        <span style="color:var(--text);">Drop affected rows (safest for small missing)</span>
+                                    </div>` : `
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        <span style="color:var(--yellow);">Missing ≥ 5%</span> →
+                                        <span style="color:var(--text);">Impute missing values</span>
+                                    </div>`}
+                                </div>
+                            </div>
+
+                            ${!isDropRows ? `
+                            <!-- Step 3: Add indicator column -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;">3</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Add Missing Indicator Column</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        Created: <span class="mv-indicator-tag">${indicatorCol || (col + '_was_missing')}</span>
+                                        <span style="font-size:10px;"> (0 = present, 1 = was missing)</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step 4: Skewness check -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--accent2);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;">4</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Skewness Check</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        skewness = <span style="color:var(--accent);font-family:var(--font-mono);">${skew !== null ? skew.toFixed(4) : '—'}</span>
+                                        &nbsp;→&nbsp;
+                                        ${isMean
+                                          ? `<span style="color:var(--green);">|skew| &lt; 0.5 → Symmetric → Use <strong>Mean</strong></span>`
+                                          : `<span style="color:var(--yellow);">|skew| ≥ 0.5 → Skewed → Use <strong>Median</strong></span>`
+                                        }
+                                    </div>
+                                </div>
+                            </div>` : ''}
+
+                            <!-- Final strategy box -->
+                            <div class="mv-strategy-box">
+                                <div class="mv-strategy-label">✅ Action Taken</div>
+                                <div class="mv-strategy-val">
+                                    ${fillStrategy}
+                                    ${fillVal !== null && fillVal !== undefined && !isDropRows
+                                      ? `<span style="color:var(--accent);font-family:var(--font-mono);"> = ${fillVal}</span>`
+                                      : ''}
+                                </div>
+                            </div>
+
+                            ${reason ? `<div class="mv-reason-box">💡 ${reason}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        // ── CATEGORICAL section ────────────────────────────────
+        if (catMissing.length > 0) {
+            html += `<div class="mv-section-label">📝 Categorical Missing Value Handling</div>`;
+
+            catMissing.forEach(([col, val]) => {
+                const missingRatio = val.missing_ratio !== undefined ? val.missing_ratio : (val.missing_before / rows);
+                const missingPct   = val.missing_pct !== undefined ? val.missing_pct.toFixed(2) : (missingRatio * 100).toFixed(2);
+                const fillVal      = val.fill_value;
+                const fillStrategy = val.fill_strategy || val.method || '—';
+                const reason       = val.strategy_reason || '';
+                const indicatorCol = val.indicator_col;
+                const isHighMissing = missingRatio >= 0.05;
+
+                html += `
+                    <div class="mv-block">
+                        <div class="mv-col-header">
+                            <span class="mv-col-name">${col}</span>
+                            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                                <span class="mv-col-badge cat">CATEGORICAL</span>
+                                <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-dim);">
+                                    ${val.missing_before} missing (${missingPct}%)
+                                </span>
+                            </div>
+                        </div>
+
+                        <div style="margin-top:10px;">
+
+                            <!-- Step 1: Strip & normalise -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;color:#000;">1</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Standardise Values</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        Strip whitespace, convert <span style="font-family:var(--font-mono);">"", "NA", "N/A", "null", "-"</span> → NaN
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step 2: Check missing % -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;color:#000;">2</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Check Missing %</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        Missing ratio = <span style="color:var(--yellow);font-family:var(--font-mono);">${missingPct}%</span>
+                                        vs threshold = <span style="color:var(--accent);font-family:var(--font-mono);">${THRESHOLD}%</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step 3: Add indicator -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;color:#000;">3</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Add Missing Indicator Column</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        Created: <span class="mv-indicator-tag">${indicatorCol || (col + '_was_missing')}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Step 4: Fill strategy -->
+                            <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:8px;">
+                                <div style="width:20px;height:20px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:10px;font-family:var(--font-mono);flex-shrink:0;margin-top:1px;color:#000;">4</div>
+                                <div>
+                                    <div style="font-size:12px;color:var(--text);">Fill Strategy</div>
+                                    <div style="font-size:11px;color:var(--text-dim);margin-top:2px;">
+                                        ${isHighMissing
+                                          ? `<span style="color:var(--yellow);">≥ 5% missing</span> → Fill with <span style="color:var(--text);font-weight:bold;">"Unknown"</span> (mode propagation unreliable at high missingness)`
+                                          : `<span style="color:var(--green);">&lt; 5% missing</span> → Fill with <span style="color:var(--text);font-weight:bold;">Mode</span> (most frequent value)`
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Final strategy box -->
+                            <div class="mv-strategy-box">
+                                <div class="mv-strategy-label">✅ Action Taken</div>
+                                <div class="mv-strategy-val">
+                                    ${fillStrategy}
+                                    ${fillVal !== null && fillVal !== undefined
+                                      ? `<span style="color:var(--yellow);font-family:var(--font-mono);"> = "${fillVal}"</span>`
+                                      : ''}
+                                </div>
+                            </div>
+
+                            ${reason ? `<div class="mv-reason-box">💡 ${reason}</div>` : ''}
+                        </div>
+                    </div>
+                `;
+            });
+        }
 
         panelDiv.innerHTML = html;
     }
 
+
+    // ─────────────────────────────────────────────────────────────
+    //  ✅  AFTER CLEANING — full Before → Handling → After view
+    // ─────────────────────────────────────────────────────────────
     function renderMissingAfter(d, panelDiv) {
-        const mp = d.missing_handling_process;
+        const mp   = d.missing_handling_process;
+        const rows = d.overview.rows;
+
+        const missingEntries = Object.entries(mp).filter(([, v]) => v.missing_before > 0);
+        missingEntries.sort((a, b) => b[1].missing_before - a[1].missing_before);
+
+        const totalFixed    = missingEntries.filter(([, v]) => v.missing_after === 0).length;
+        const totalRemaining = missingEntries.filter(([, v]) => v.missing_after > 0).length;
+
         let html = `
-            <div class="mv-view-title">✅ AFTER CLEANING</div>
+            <div class="mv-view-title">✅ DATASET STATE AFTER CLEANING</div>
             <div class="mv-summary">
-                <div class="mv-chip green">✔ Handled</div>
-                <div class="mv-chip accent2">${d.overview.rows} rows</div>
+                <div class="mv-chip green">✔ ${totalFixed} columns fully fixed</div>
+                ${totalRemaining > 0 ? `<div class="mv-chip yellow">⚠ ${totalRemaining} columns still have missing</div>` : ''}
+                <div class="mv-chip accent2">${rows.toLocaleString()} rows preserved</div>
             </div>
         `;
 
-        Object.entries(mp).forEach(([col, val]) => {
-            const status = val.missing_after === 0 ? '✔️' : '⚠️';
-            const color = val.missing_after === 0 ? 'var(--green)' : 'var(--yellow)';
+        if (missingEntries.length === 0) {
+            html += `<div class="mv-no-missing">✅ No missing values — no cleaning needed!</div>`;
+            panelDiv.innerHTML = html;
+            return;
+        }
+
+        missingEntries.forEach(([col, val]) => {
+            const isFixed   = val.missing_after === 0;
+            const statusColor = isFixed ? 'var(--green)' : 'var(--yellow)';
+            const statusIcon  = isFixed ? '✅' : '⚠️';
+            const statusText  = isFixed ? 'FIXED' : 'REMAINING';
+
+            const beforePct = val.missing_pct !== undefined ? val.missing_pct.toFixed(1) : ((val.missing_before / rows) * 100).toFixed(1);
+            const afterPct  = val.missing_after > 0 ? ((val.missing_after / rows) * 100).toFixed(1) : '0.0';
+
+            // Value count tables
+            const vcBefore  = val.vc_before || {};
+            const vcAfter   = val.vc_after  || {};
+            const fillStrat = val.fill_strategy || val.method || '—';
+            const fillVal   = val.fill_value;
+            const typeBadge = val.col_type === 'Numeric' ? 'numeric' : 'cat';
+
+            // Build vc_before table
+            let vcBeforeHtml = '';
+            Object.entries(vcBefore).filter(([k]) => k !== 'nan' && k !== 'NaN' && k !== 'None').slice(0, 5).forEach(([k, cnt]) => {
+                vcBeforeHtml += `<div class="mv-vc-item"><span class="mv-vc-val">${k}</span><span class="mv-vc-cnt">${cnt}</span></div>`;
+            });
+
+            // Build vc_after table
+            let vcAfterHtml = '';
+            Object.entries(vcAfter).filter(([k]) => k !== 'nan' && k !== 'NaN' && k !== 'None').slice(0, 5).forEach(([k, cnt]) => {
+                vcAfterHtml += `<div class="mv-vc-item"><span class="mv-vc-val">${k}</span><span class="mv-vc-cnt">${cnt}</span></div>`;
+            });
+
             html += `
                 <div class="mv-block">
-                    <div style="color:${color};">${status} ${col}</div>
-                    <div style="color:var(--text-dim);font-size:11px;">${val.method}</div>
+                    <!-- Header row -->
+                    <div class="mv-col-header">
+                        <span class="mv-col-name">${col}</span>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                            <span class="mv-col-badge ${typeBadge}">${val.col_type}</span>
+                            <span style="font-family:var(--font-mono);font-size:11px;color:${statusColor};">
+                                ${statusIcon} ${statusText}
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Before → Handling → After 3-column grid -->
+                    <div class="mv-after-grid">
+
+                        <!-- BEFORE column -->
+                        <div class="mv-after-cell">
+                            <div class="mv-after-cell-title" style="color:var(--red);">📋 Before</div>
+                            <div style="color:var(--red);font-family:var(--font-mono);font-size:14px;margin-bottom:6px;">
+                                ${val.missing_before.toLocaleString()}
+                                <span style="font-size:10px;"> (${beforePct}%)</span>
+                            </div>
+                            <div class="mv-bar-track" style="margin-bottom:8px;">
+                                <div class="mv-bar-fill red" style="width:${Math.min(100, parseFloat(beforePct))}%"></div>
+                            </div>
+                            ${vcBeforeHtml ? `<div style="margin-top:6px;">${vcBeforeHtml}</div>` : '<div style="color:var(--text-dim);font-size:10px;">No data</div>'}
+                        </div>
+
+                        <!-- HANDLING column -->
+                        <div class="mv-after-cell">
+                            <div class="mv-after-cell-title" style="color:var(--accent2);">⚙️ Handling</div>
+                            <div style="color:var(--accent);font-size:12px;line-height:1.5;margin-bottom:6px;">
+                                ${fillStrat}
+                            </div>
+                            ${fillVal !== null && fillVal !== undefined ? `
+                            <div style="margin-top:4px;">
+                                <span style="font-family:var(--font-mono);font-size:10px;color:var(--text-dim);">Fill value:</span>
+                                <span style="font-family:var(--font-mono);font-size:12px;color:var(--yellow);"> ${fillVal}</span>
+                            </div>` : ''}
+                            ${val.indicator_col ? `
+                            <div style="margin-top:8px;">
+                                <span class="mv-indicator-tag">${val.indicator_col}</span>
+                                <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">added</div>
+                            </div>` : ''}
+                        </div>
+
+                        <!-- AFTER column -->
+                        <div class="mv-after-cell">
+                            <div class="mv-after-cell-title" style="color:${statusColor};">✅ After</div>
+                            <div style="color:${isFixed ? 'var(--green)' : 'var(--yellow)'};font-family:var(--font-mono);font-size:14px;margin-bottom:6px;">
+                                ${val.missing_after.toLocaleString()}
+                                <span style="font-size:10px;"> (${afterPct}%)</span>
+                            </div>
+                            <div class="mv-bar-track" style="margin-bottom:8px;">
+                                <div class="mv-bar-fill ${isFixed ? 'green' : 'yellow'}" style="width:${Math.min(100, parseFloat(afterPct))}%"></div>
+                            </div>
+                            ${vcAfterHtml ? `<div style="margin-top:6px;">${vcAfterHtml}</div>` : '<div style="color:var(--text-dim);font-size:10px;">No data</div>'}
+                        </div>
+
+                    </div><!-- end mv-after-grid -->
                 </div>
             `;
         });
@@ -2388,6 +3211,197 @@
     // INIT
     // ═══════════════════════════════════════════
     renderWorkspaces();
+
+    // ═══════════════════════════════════════════
+    // VIEW DATASET ENGINE
+    // ═══════════════════════════════════════════
+    let _vdMode  = 1;       // 1=head, 2=tail, 3=missing, 4=custom
+    let _vdSlice = '100';   // '100','75','50','25'
+    let _vdData  = null;    // reference to globalData
+
+    function initViewDataset(data) {
+        _vdData  = data;
+        _vdMode  = 1;
+        _vdSlice = '100';
+        _syncVdUI();
+        vdRenderTable();
+    }
+
+    function vdSelectMode(m) {
+        _vdMode  = m;
+        _vdSlice = '100';
+        _syncVdUI();
+        vdRenderTable();
+    }
+
+    function vdSetSlice(s) {
+        _vdSlice = s;
+        _syncVdUI();
+        vdRenderTable();
+    }
+
+    function _syncVdUI() {
+        [1,2,3,4].forEach(i => {
+            document.getElementById('vdCard' + i)?.classList.toggle('active', i === _vdMode);
+        });
+
+        const subBar    = document.getElementById('vdSubBar');
+        const customBar = document.getElementById('vdCustomBar');
+        const subLabel  = document.getElementById('vdSubLabel');
+
+        if (_vdMode === 4) {
+            subBar.style.display    = 'none';
+            customBar.style.display = 'block';
+            return;
+        }
+        subBar.style.display    = 'flex';
+        customBar.style.display = 'none';
+
+        const labels = {
+            1: 'df.head() — view:',
+            2: 'df.tail() — view:',
+            3: 'Missing filter — rows with null/NaN:',
+        };
+        if (subLabel) subLabel.textContent = labels[_vdMode] || '';
+
+        const pillColor = _vdMode === 2 ? 'accent2' : _vdMode === 3 ? 'warn' : '';
+        ['100','75','50','25'].forEach((s, i) => {
+            const pill = document.getElementById('vdPill' + (i + 1));
+            if (!pill) return;
+            if (_vdMode === 3) {
+                pill.style.display = 'none';
+            } else {
+                pill.style.display = '';
+                pill.className = 'vd-pill' + (pillColor ? ' ' + pillColor : '') + (_vdSlice === s ? ' active' : '');
+            }
+        });
+
+        if (_vdMode === 3 && subLabel) {
+            subLabel.textContent = 'Showing only rows with missing / null values';
+        }
+    }
+
+    function vdRenderTable() {
+        const wrap = document.getElementById('vdTableWrap');
+        if (!_vdData) {
+            wrap.innerHTML = '<div class="vd-empty-state"><div class="vd-empty-icon">📂</div><div>Upload a dataset to view it here</div></div>';
+            return;
+        }
+
+        const ds     = _vdData.dataset_slices;
+        const mp     = _vdData.missing_handling_process || {};
+        const totalN = _vdData.overview.rows;
+
+        // ── Select rows ──
+        let rows = [];
+        let modeLabel = '';
+        let methodLabel = '';
+
+        if (_vdMode === 1) {
+            rows        = (ds?.head?.[_vdSlice]) || [];
+            modeLabel   = `df.head(${_vdSlice}%) — First ${rows.length.toLocaleString()} of ${totalN.toLocaleString()} rows`;
+            methodLabel = `pd.set_option('display.max_rows', None) · df.head(${rows.length})`;
+        } else if (_vdMode === 2) {
+            rows        = (ds?.tail?.[_vdSlice]) || [];
+            modeLabel   = `df.tail(${_vdSlice}%) — Last ${rows.length.toLocaleString()} of ${totalN.toLocaleString()} rows`;
+            methodLabel = `pd.set_option('display.max_rows', None) · df.tail(${rows.length})`;
+        } else if (_vdMode === 3) {
+            rows        = ds?.missing || [];
+            modeLabel   = `Missing rows — ${rows.length.toLocaleString()} rows contain null/NaN`;
+            methodLabel = `df[df.isnull().any(axis=1)]`;
+        } else if (_vdMode === 4) {
+            const start   = parseInt(document.getElementById('vdRangeStart')?.value) || 0;
+            const end     = parseInt(document.getElementById('vdRangeEnd')?.value)   || 100;
+            const allRows = ds?.head?.['100'] || [];
+            rows          = allRows.slice(start, end);
+            modeLabel     = `Custom slice — rows ${start} to ${Math.min(end, allRows.length)} of ${totalN.toLocaleString()}`;
+            methodLabel   = `with pd.option_context('display.max_rows', None, 'display.max_columns', None, 'display.max_colwidth', None): display(df.iloc[${start}:${end}])`;
+        }
+
+        const allCols       = rows.length > 0 ? Object.keys(rows[0]) : [];
+        const missingColSet = new Set(Object.keys(mp).filter(c => mp[c].missing_before > 0));
+
+        // ── Stats bar ──
+        const statsBar = document.getElementById('vdStatsBar');
+        if (statsBar) {
+            const missCells = _vdMode === 3
+                ? rows.reduce((a, row) => a + allCols.filter(c => {
+                    const v = row[c];
+                    return v === null || v === undefined || String(v).trim().toLowerCase() === 'nan' || v === '';
+                  }).length, 0)
+                : 0;
+
+            statsBar.innerHTML = `
+                <div class="vd-stat-chip">Rows shown <span>${rows.length.toLocaleString()}</span></div>
+                <div class="vd-stat-chip">Total rows <span>${totalN.toLocaleString()}</span></div>
+                <div class="vd-stat-chip">Columns <span>${allCols.length}</span></div>
+                <div class="vd-stat-chip" style="font-family:var(--font-mono);font-size:10px;color:var(--accent2);flex:1;">
+                    <span style="color:var(--text-dim)">${methodLabel}</span>
+                </div>
+                ${_vdMode === 3 ? `<div class="vd-stat-chip red">Missing cells <span>${missCells.toLocaleString()}</span></div>` : ''}
+                ${missingColSet.size > 0
+                    ? `<div class="vd-stat-chip warn">Cols w/ missing <span>${missingColSet.size}</span></div>`
+                    : '<div class="vd-stat-chip success">No missing cols <span>✔</span></div>'}
+            `;
+        }
+
+        // ── Empty state ──
+        if (rows.length === 0) {
+            wrap.innerHTML = `
+                <div class="vd-empty-state">
+                    <div class="vd-empty-icon">${_vdMode === 3 ? '✅' : '📭'}</div>
+                    <div>${_vdMode === 3
+                        ? 'No missing values found — your dataset is completely clean!'
+                        : 'No rows to display for this selection.'}</div>
+                </div>`;
+            return;
+        }
+
+        // ── Build table ──
+        let html = `<table class="vd-table">`;
+
+        // Header
+        html += '<thead><tr><th class="row-idx">#</th>';
+        allCols.forEach(col => {
+            const hasMissing = missingColSet.has(col);
+            html += `<th style="${hasMissing ? 'color:var(--yellow)' : ''}">${col}${hasMissing ? '<span class="vd-missing-badge">⚠</span>' : ''}</th>`;
+        });
+        html += '</tr></thead>';
+
+        // Body
+        html += '<tbody>';
+        rows.forEach((row, ri) => {
+            html += '<tr>';
+            html += `<td class="row-idx">${ri + 1}</td>`;
+            allCols.forEach(col => {
+                const val     = row[col];
+                const isEmpty = val === null || val === undefined || val === ''
+                             || String(val).trim().toLowerCase() === 'nan'
+                             || String(val).trim().toLowerCase() === 'none';
+                const rawStr  = isEmpty ? '' : String(val);
+                const display = isEmpty ? '<span style="color:var(--red);opacity:0.7">⬜ null</span>'
+                                        : rawStr.length > 35 ? rawStr.slice(0, 35) + '…' : rawStr;
+                const cls     = isEmpty ? 'missing-cell' : '';
+                html += `<td class="${cls}" title="${isEmpty ? 'Missing / null value' : rawStr}">${display}</td>`;
+            });
+            html += '</tr>';
+        });
+        html += '</tbody></table>';
+
+        // Code snippet bar at bottom
+        html += `<div style="padding:10px 14px;background:rgba(0,0,0,0.2);border-top:1px solid var(--border);font-family:var(--font-mono);font-size:10px;color:var(--text-dim);">
+            <span style="color:var(--accent2)">▶</span>&nbsp;
+            <span style="color:var(--accent)">with</span> pd.option_context(
+            <span style="color:var(--yellow)">'display.max_rows'</span>, None,
+            <span style="color:var(--yellow)">'display.max_columns'</span>, None,
+            <span style="color:var(--yellow)">'display.max_colwidth'</span>, None):
+            &nbsp;<span style="color:var(--green)">display</span>(df)
+            &nbsp;&nbsp;<span style="color:var(--text-dim)">→ ${rows.length.toLocaleString()} rows displayed</span>
+        </div>`;
+
+        wrap.innerHTML = html;
+    }
+
 </script>
 
 </body>

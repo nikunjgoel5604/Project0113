@@ -1,5 +1,5 @@
 # =========================================================
-# eda_engine.py  —  Industry-Level EDA Pipeline  v4.0
+# eda_engine.py  —  Industry-Level EDA Pipeline  v4.2
 # =========================================================
 #
 # What this file does (end-to-end pipeline):
@@ -13,25 +13,38 @@
 #   Step 5  : IQR outlier detection  (flag only)
 #   Step 6  : IQR outlier treatment  (Winsorisation / capping)
 #   Step 7  : Column-category detector
-#   Step 8  : Date-format detection & auto-parsing
-#   Step 9  : Pre-cleaning snapshot  ("before" state)
-#   Step 10 : Intelligent missing-value handler
-#             - Drop columns  > 50 % missing
-#             - Drop rows     if overall NaN rate < 5 %
-#             - Numeric       skewness check:
-#                 symmetric  (-0.5 < skew < 0.5)  -> mean
-#                 skewed     (|skew| >= 0.5)        -> median
-#             - Categorical                         -> mode
-#             - Time-series (Date column present)   -> ffill/bfill
-#             - Advanced sklearn SimpleImputer fallback
-#   Step 11 : Extended statistical summary
-#   Step 12 : Z-score anomaly detection
-#   Step 13 : Data quality score  (0-100, Grade A/B/C/D)
-#   Step 14 : Sklearn preprocessing pipeline builder
-#   Step 15 : Boxplot data          (Chart.js ready)
-#   Step 16 : Scatter-pair data     (Chart.js ready)
-#   Step 17 : Smart auto-insights generator
-#   Step 18 : Main perform_eda()  — called by FastAPI /upload
+#   Step 8  : Fake-missing standardiser
+#             ("", "NA", "N/A", "null", "None", "-" → NaN)
+#   Step 9  : Fully-empty column dropper  (100 % NaN)
+#   Step 10 : Date-format detection & auto-parsing
+#   Step 11 : Date sequence validator & auto-filler
+#             (detects D/M/Y frequency, fills gaps automatically)
+#   Step 12 : Pre-cleaning snapshot  ("before" state)
+#   Step 13 : Intelligent missing-value handler  v2
+#             NUMERICAL  (threshold-aware):
+#               < 5 % missing  → drop rows
+#               ≥ 5 % missing  → skewness check:
+#                 symmetric  (-0.5 < skew < 0.5)  → mean
+#                 skewed     (|skew| ≥ 0.5)        → median
+#               adds  col_was_missing  indicator column
+#             CATEGORICAL  (threshold-aware):
+#               < 5 % missing  → mode fill
+#               ≥ 5 % missing  → "Unknown" fill
+#               adds  col_was_missing  indicator column
+#             Drop columns  > 50 % missing  (pre-pass)
+#             Drop rows     if overall NaN rate < 5 %  (pre-pass)
+#             Time-series guard  → ffill / bfill
+#   Step 14 : Extended statistical summary
+#   Step 15 : Z-score anomaly detection
+#   Step 16 : Data quality score  (0-100, Grade A/B/C/D)
+#   Step 17 : Sklearn preprocessing pipeline builder
+#   Step 18 : Boxplot data          (Chart.js ready)
+#   Step 19 : Scatter-pair data     (Chart.js ready)
+#   Step 20 : Smart auto-insights generator
+#   Step 21 : Full dataset builder  (pd.option_context style —
+#             no truncation, pre-sliced at 25/50/75/100 %
+#             for head, tail, missing filters)
+#   Step 22 : Main perform_eda()  — called by FastAPI /upload
 # =========================================================
 
 
@@ -357,7 +370,186 @@ def get_col_category(series):
 
 
 # =========================================================
-# 10  DATE FORMAT DETECTION  &  AUTO-PARSING
+# 8  FAKE-MISSING VALUE STANDARDISER
+# =========================================================
+def standardize_missing_values(df):
+    """
+    Convert all common "fake missing" representations to real np.nan
+    BEFORE any imputation or type-detection runs.
+
+    Without this step, values like "" or "NA" are treated as valid
+    strings and will never be caught by df.isnull().
+
+    Patterns replaced → np.nan
+    --------------------------
+    ""   " "  "  "           — empty / whitespace-only strings
+    "NA" "N/A" "na" "n/a"   — common spreadsheet conventions
+    "NULL" "null"            — SQL-style nulls
+    "None" "none"            — Python repr of None
+    "-"  "--"  "?"           — placeholder dashes / question marks
+    "NaN" "nan" "NAN"        — string representations of NaN
+
+    Equivalent to:
+        df.replace(missing_patterns, np.nan)
+
+    Returns
+    -------
+    df — DataFrame with all fake-missing values converted to NaN
+    """
+    missing_patterns = [
+        "", " ", "  ",
+        "NA", "N/A", "na", "n/a", "Na",
+        "NULL", "null", "Null",
+        "None", "none",
+        "NaN", "nan", "NAN",
+        "-", "--", "---", "?",
+    ]
+
+    df = df.replace(missing_patterns, np.nan)
+    logger.info("Fake-missing values standardised to NaN.")
+    return df
+
+
+# =========================================================
+# 9  FULLY-EMPTY COLUMN DROPPER
+# =========================================================
+def drop_fully_empty_columns(df):
+    """
+    Drop columns where 100 % of values are NaN.
+
+    Decision table
+    --------------
+    Missing ratio = 100 %  →  Drop column  (zero information)
+    Missing ratio >  70 %  →  Log warning  (kept but flagged)
+    Missing ratio ≤  70 %  →  Keep & impute in later step
+
+    This runs BEFORE the main imputation pass so the
+    downstream handlers never see fully-empty columns.
+
+    Returns
+    -------
+    df            — DataFrame with fully-empty columns removed
+    dropped_cols  — list[str] of column names that were dropped
+    """
+    empty_cols   = df.columns[df.isna().all()].tolist()
+    warn_cols    = df.columns[df.isna().mean() > 0.7].tolist()
+
+    if empty_cols:
+        logger.info(
+            "Dropping %d fully-empty column(s): %s",
+            len(empty_cols), empty_cols
+        )
+        df = df.drop(columns=empty_cols)
+
+    if warn_cols:
+        for col in warn_cols:
+            if col not in empty_cols:
+                pct = df[col].isna().mean() * 100
+                logger.warning(
+                    "  Column '%s' is %.1f %% empty — consider dropping.",
+                    col, pct
+                )
+
+    return df, empty_cols
+
+
+# =========================================================
+# 10  DATE SEQUENCE VALIDATOR & AUTO-FILLER
+# =========================================================
+def detect_frequency(date_series):
+    """
+    Detect the dominant time frequency of a datetime Series.
+
+    Method
+    ------
+    Sort → compute day-diffs between consecutive dates →
+    take the most common diff → classify.
+
+    Returns
+    -------
+    "D"   — daily   (diff == 1 day)
+    "M"   — monthly (diff 28–31 days)
+    "Y"   — yearly  (diff 365–366 days)
+    None  — unknown / insufficient data
+    """
+    date_series = date_series.sort_values().dropna()
+    if len(date_series) < 3:
+        return None
+
+    diffs            = date_series.diff().dropna()
+    most_common_diff = diffs.value_counts().index[0]
+    days             = most_common_diff.days
+
+    if days == 1:
+        return "D"
+    elif 28 <= days <= 31:
+        return "M"
+    elif 365 <= days <= 366:
+        return "Y"
+    return None
+
+
+def fill_missing_sequence(df, date_col, mode="sequence"):
+    """
+    Detect and fill missing date gaps in a datetime column.
+
+    In the web context the mode is always "sequence" (automatic)
+    because there is no interactive prompt available.
+
+    mode options
+    ------------
+    "keep"       — return df unchanged
+    "sequence"   — reindex to full date range, NaN-fill new rows
+    "full_range" — same as "sequence" (alias)
+
+    After reindexing, new rows will contain NaN in all other
+    columns.  The caller should apply ffill / bfill afterwards.
+
+    Returns
+    -------
+    df            — DataFrame with gaps filled (or unchanged)
+    freq          — detected frequency string ("D"/"M"/"Y"/None)
+    gaps_filled   — number of new rows inserted
+    """
+    df   = df.sort_values(date_col).reset_index(drop=True)
+    freq = detect_frequency(df[date_col])
+
+    if freq is None:
+        logger.warning(
+            "Could not detect date frequency for '%s' — skipping gap fill.",
+            date_col
+        )
+        return df, None, 0
+
+    logger.info(
+        "Date column '%s' — detected frequency: %s", date_col, freq
+    )
+
+    if mode == "keep":
+        return df, freq, 0
+
+    start_date = df[date_col].min()
+    end_date   = df[date_col].max()
+    full_range = pd.date_range(start=start_date, end=end_date, freq=freq)
+    original_n = len(df)
+
+    df = df.set_index(date_col)
+    df = df.reindex(full_range)
+    df.index.name = date_col
+    df = df.reset_index()
+
+    gaps_filled = len(df) - original_n
+
+    if gaps_filled > 0:
+        logger.info(
+            "Filled %d missing date gap(s) in '%s'.", gaps_filled, date_col
+        )
+
+    return df, freq, gaps_filled
+
+
+# =========================================================
+# 11  DATE FORMAT DETECTION  &  AUTO-PARSING
 # =========================================================
 
 # All date / datetime patterns tried in order of real-world frequency.
@@ -454,7 +646,7 @@ def try_parse_dates(df):
 
 
 # =========================================================
-# 11  PRE-CLEANING SNAPSHOT  ("before" state)
+# 13  PRE-CLEANING SNAPSHOT  ("before" state)
 # =========================================================
 def capture_before_snapshot(df):
     """
@@ -465,24 +657,37 @@ def capture_before_snapshot(df):
 
     Stored per column
     -----------------
-    col_type      — Numeric | Categorical
-    missing_count — raw NaN count
-    missing_pct   — % of rows that are NaN
-    fill_value    — value that *will* be used to fill NaN
-    fill_strategy — human-readable description of planned fill
-    total_rows    — row count at snapshot time
-    vc_before     — top-10 value counts  {str: int}
+    col_type        — Numeric | Categorical
+    missing_count   — raw NaN count
+    missing_pct     — % of rows that are NaN
+    missing_ratio   — fraction 0-1  (for threshold checks)
+    skewness        — float (Numeric cols only, else None)
+    fill_value      — value that *will* be used to fill NaN
+    fill_strategy   — human-readable description of planned fill
+    strategy_reason — why that strategy was chosen
+    will_drop_rows  — bool  (True when missing_ratio < 0.05)
+    indicator_col   — name of the _was_missing indicator column
+                      that will be added  (or None)
+    total_rows      — row count at snapshot time
+    vc_before       — top-10 value counts  {str: int}
+    sample_missing_rows — up to 5 row indices that are missing
     """
     snapshot   = {}
     total_rows = len(df)
+    THRESHOLD  = 0.05   # 5 % threshold (matches handler)
 
     for col in df.columns:
         missing_count = int(df[col].isnull().sum())
         col_category  = get_col_category(df[col])
+        missing_ratio = missing_count / total_rows if total_rows > 0 else 0
         fill_value    = None
         fill_strategy = "No Action Needed"
+        strategy_reason = "Column has no missing values"
+        skewness_val  = None
+        will_drop_rows = False
+        indicator_col  = None
 
-        # --- Numeric: decide mean vs median using skewness ------
+        # ── NUMERIC ──────────────────────────────────────────
         if col_category == "Numeric":
             num_series = (
                 pd.to_numeric(df[col], errors="coerce")
@@ -490,47 +695,80 @@ def capture_before_snapshot(df):
                 else df[col]
             )
             if missing_count > 0:
-                skewness = num_series.skew()
+                try:
+                    skewness_val = round(float(num_series.skew()), 4)
+                except Exception:
+                    skewness_val = None
 
-                if -0.5 < skewness < 0.5:
-                    # Symmetric distribution — use mean
-                    val = num_series.mean()
-                    if val is not None and not np.isnan(float(val)):
-                        fill_value    = round(float(val), 4)
-                        fill_strategy = (
-                            f"Fill {missing_count} missing with "
-                            f"Mean = {fill_value}  "
-                            f"[symmetric skew={skewness:.2f}]"
-                        )
-                    else:
-                        fill_strategy = "Mean is NaN — cannot fill"
-                else:
-                    # Skewed distribution — median is more robust
-                    val = num_series.median()
-                    if val is not None and not np.isnan(float(val)):
-                        fill_value    = round(float(val), 4)
-                        fill_strategy = (
-                            f"Fill {missing_count} missing with "
-                            f"Median = {fill_value}  "
-                            f"[skewed skew={skewness:.2f}]"
-                        )
-                    else:
-                        fill_strategy = "Median is NaN — cannot fill"
-
-        # --- Categorical: plan mode fill ------------------------
-        elif col_category == "Categorical":
-            if missing_count > 0:
-                mode_vals = df[col].dropna().mode()
-                if len(mode_vals) > 0:
-                    fill_value    = str(mode_vals[0])
-                    fill_strategy = (
-                        f"Fill {missing_count} missing with "
-                        f"Mode = '{fill_value}'"
+                if missing_ratio < THRESHOLD:
+                    # Very few missing → drop those rows
+                    will_drop_rows  = True
+                    fill_strategy   = f"Drop {missing_count} rows (missing < 5 %)"
+                    strategy_reason = (
+                        f"Missing ratio {missing_ratio:.2%} < 5 % threshold → "
+                        f"safest to drop {missing_count} rows"
                     )
                 else:
-                    fill_strategy = "No mode found — cannot fill"
+                    # Enough missing to warrant imputation
+                    indicator_col = col + "_was_missing"
+                    if skewness_val is not None and -0.5 < skewness_val < 0.5:
+                        val = num_series.mean()
+                        if val is not None and not np.isnan(float(val)):
+                            fill_value      = round(float(val), 4)
+                            fill_strategy   = (
+                                f"Fill {missing_count} missing with "
+                                f"Mean = {fill_value}"
+                            )
+                            strategy_reason = (
+                                f"Symmetric distribution "
+                                f"(skew = {skewness_val}) → Mean is appropriate"
+                            )
+                    else:
+                        val = num_series.median()
+                        if val is not None and not np.isnan(float(val)):
+                            fill_value      = round(float(val), 4)
+                            fill_strategy   = (
+                                f"Fill {missing_count} missing with "
+                                f"Median = {fill_value}"
+                            )
+                            strategy_reason = (
+                                f"Skewed distribution "
+                                f"(skew = {skewness_val}) → "
+                                f"Median is more robust than Mean"
+                            )
 
-        # --- Value counts before cleaning -----------------------
+        # ── CATEGORICAL ───────────────────────────────────────
+        elif col_category == "Categorical":
+            if missing_count > 0:
+                indicator_col = col + "_was_missing"
+                if missing_ratio < THRESHOLD:
+                    mode_vals = df[col].dropna().mode()
+                    if len(mode_vals) > 0:
+                        fill_value      = str(mode_vals[0])
+                        fill_strategy   = (
+                            f"Fill {missing_count} missing with "
+                            f"Mode = '{fill_value}'"
+                        )
+                        strategy_reason = (
+                            f"Missing ratio {missing_ratio:.2%} < 5 % → "
+                            f"Mode fill is appropriate"
+                        )
+                    else:
+                        fill_strategy   = "No mode found — fill with 'Unknown'"
+                        fill_value      = "Unknown"
+                        strategy_reason = "No dominant category found"
+                else:
+                    # High missing → fill with "Unknown"
+                    fill_value      = "Unknown"
+                    fill_strategy   = (
+                        f"Fill {missing_count} missing with 'Unknown'"
+                    )
+                    strategy_reason = (
+                        f"Missing ratio {missing_ratio:.2%} ≥ 5 % → "
+                        f"'Unknown' is safer than propagating mode"
+                    )
+
+        # ── Value counts before cleaning ──────────────────────
         try:
             if df[col].dtype == "object":
                 vc_before = (
@@ -545,86 +783,289 @@ def capture_before_snapshot(df):
                 )
         except Exception:
             vc_before = {}
-
         vc_before = {str(k): int(v) for k, v in vc_before.items()}
 
+        # ── Sample row indices that are missing ───────────────
+        try:
+            sample_missing = df.index[df[col].isnull()].tolist()[:5]
+            sample_missing = [int(i) for i in sample_missing]
+        except Exception:
+            sample_missing = []
+
         snapshot[col] = {
-            "col_type"     : col_category,
-            "missing_count": missing_count,
-            "missing_pct"  : (
-                round((missing_count / total_rows) * 100, 2)
-                if total_rows > 0 else 0
-            ),
-            "fill_value"   : str(fill_value) if fill_value is not None else None,
-            "fill_strategy": fill_strategy,
-            "total_rows"   : total_rows,
-            "vc_before"    : vc_before,
+            "col_type"          : col_category,
+            "missing_count"     : missing_count,
+            "missing_pct"       : round(missing_ratio * 100, 2),
+            "missing_ratio"     : round(missing_ratio, 6),
+            "skewness"          : skewness_val,
+            "fill_value"        : str(fill_value) if fill_value is not None else None,
+            "fill_strategy"     : fill_strategy,
+            "strategy_reason"   : strategy_reason,
+            "will_drop_rows"    : will_drop_rows,
+            "indicator_col"     : indicator_col,
+            "total_rows"        : total_rows,
+            "vc_before"         : vc_before,
+            "sample_missing_rows": sample_missing,
         }
 
     return snapshot
 
 
 # =========================================================
-# 12  INTELLIGENT MISSING-VALUE HANDLER
+# 14  INTELLIGENT MISSING-VALUE HANDLER  v2  (Industry Grade)
 # =========================================================
-def handle_missing_values(df):
+
+MISSING_THRESHOLD = 0.05   # 5 % — global threshold used by handler + snapshot
+
+
+def handle_numerical_missing(df, threshold=MISSING_THRESHOLD):
     """
-    Clean missing values using industry-standard, skewness-aware logic.
+    Handle missing values in NUMERICAL columns only.
 
-    Stage 1 — Structural cleanup
-    ----------------------------
-    a) Drop columns where > 50 % of values are missing
-       (too many missing to be reliably imputed)
-    b) Drop rows when the overall NaN rate across the
-       entire DataFrame is < 5 %
-       (very few missing — safest to simply remove those rows)
+    Industry-standard logic
+    -----------------------
+    For each numeric column with missing values:
 
-    Stage 2 — Column-by-column imputation
-    --------------------------------------
-    NUMERIC columns
-        Check skewness of the column:
-          Symmetric  (-0.5 < skew < 0.5)  ->  fill with Mean
-          Skewed     (|skew| >= 0.5)       ->  fill with Median
-          (median is resistant to extreme values in skewed data)
+    1.  Compute missing_ratio  =  NaN count / total rows
 
-        Fallback: sklearn SimpleImputer(strategy='mean') applied
-        after the per-column pass as a safety net.
+    2.  missing_ratio < threshold  (< 5 %)
+        →  Drop the affected rows
+           (so few missing that removal is safest)
 
-    CATEGORICAL columns
-        1. Strip leading / trailing whitespace from all values
-        2. Convert empty strings -> NaN so fillna() catches them
-        3. Fill NaN with Mode  (most frequent non-null value)
-
-        Fallback: sklearn SimpleImputer(strategy='most_frequent')
-        applied after the per-column pass.
-
-    Stage 3 — Time-series guard
-    ---------------------------
-    If a 'Date' / 'date' / 'DATE' column is present, the whole
-    DataFrame is sorted by that column, then:
-        forward-filled  (propagate last known value forward)
-        backward-filled (propagate next known value backward)
-    This handles gaps in time-ordered data that the per-column
-    pass may leave behind.
+    3.  missing_ratio ≥ threshold  (≥ 5 %)
+        →  Add  col + "_was_missing"  indicator column  (0/1)
+           →  Check distribution skewness:
+               |skew| < 0.5  (symmetric)  →  fill with Mean
+               |skew| ≥ 0.5  (skewed)     →  fill with Median
 
     Returns
     -------
-    df              — cleaned DataFrame  (no inplace mutations)
-    handling_report — per-column dict with before / after stats
-    before_snapshot — raw pre-cleaning snapshot dict
+    df             — cleaned DataFrame
+    numeric_report — per-column action log  {col: {action, fill_val,
+                      strategy, skewness, missing_ratio, indicator_added}}
     """
+    numeric_report = {}
+
+    numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
+
+    for col in numeric_cols:
+        missing_ratio = df[col].isna().mean()
+
+        if missing_ratio == 0:
+            numeric_report[col] = {
+                "action"          : "No Missing",
+                "fill_val"        : None,
+                "strategy"        : "No action needed",
+                "skewness"        : None,
+                "missing_ratio"   : 0.0,
+                "indicator_added" : False,
+            }
+            continue
+
+        logger.info(
+            "  [Numeric] '%s' — missing ratio: %.2f %%",
+            col, missing_ratio * 100
+        )
+
+        if missing_ratio < threshold:
+            # Very small missing — drop rows
+            rows_before = len(df)
+            df = df.dropna(subset=[col])
+            rows_dropped = rows_before - len(df)
+            numeric_report[col] = {
+                "action"          : f"Dropped {rows_dropped} rows (missing < {threshold:.0%})",
+                "fill_val"        : None,
+                "strategy"        : "Drop rows",
+                "skewness"        : None,
+                "missing_ratio"   : round(float(missing_ratio), 6),
+                "indicator_added" : False,
+            }
+            logger.info("  [Numeric] '%s': dropped %d rows", col, rows_dropped)
+
+        else:
+            # Add missing indicator column before imputing
+            indicator_name             = col + "_was_missing"
+            df[indicator_name]         = df[col].isna().astype(int)
+
+            # Choose strategy based on skewness
+            skew_value = float(df[col].skew())
+
+            if abs(skew_value) < 0.5:
+                fill_value = round(float(df[col].mean()), 4)
+                strategy   = "Mean"
+            else:
+                fill_value = round(float(df[col].median()), 4)
+                strategy   = "Median"
+
+            df[col] = df[col].fillna(fill_value)
+
+            numeric_report[col] = {
+                "action"          : f"Filled {int(missing_ratio * len(df))} NaN with {strategy} = {fill_value}",
+                "fill_val"        : fill_value,
+                "strategy"        : strategy,
+                "skewness"        : round(skew_value, 4),
+                "missing_ratio"   : round(float(missing_ratio), 6),
+                "indicator_added" : True,
+                "indicator_col"   : indicator_name,
+            }
+            logger.info(
+                "  [Numeric] '%s': imputed with %s (%s)  skew=%.2f",
+                col, strategy, fill_value, skew_value
+            )
+
+    return df, numeric_report
+
+
+def handle_categorical_missing(df, threshold=MISSING_THRESHOLD):
+    """
+    Handle missing values in CATEGORICAL (string/object) columns only.
+
+    Industry-standard logic
+    -----------------------
+    For each categorical column with missing values:
+
+    1.  Strip whitespace from all non-null values
+    2.  Compute missing_ratio  =  NaN count / total rows
+    3.  Add  col + "_was_missing"  indicator column  (0/1)
+
+    4.  missing_ratio < threshold  (< 5 %)
+        →  Fill with Mode  (most frequent value)
+
+    5.  missing_ratio ≥ threshold  (≥ 5 %)
+        →  Fill with "Unknown"
+           (mode propagation at high-missingness is unreliable)
+
+    Returns
+    -------
+    df                — cleaned DataFrame
+    categorical_report — per-column action log
+    """
+    categorical_report = {}
+
+    cat_cols = df.select_dtypes(include="object").columns.tolist()
+
+    for col in cat_cols:
+        # Step 1: Strip whitespace
+        df[col] = df[col].where(
+            df[col].isnull(),
+            df[col].astype(str).str.strip()
+        )
+        # Normalise empty strings → NaN
+        df[col] = df[col].replace("", np.nan)
+
+        missing_ratio = df[col].isna().mean()
+
+        if missing_ratio == 0:
+            categorical_report[col] = {
+                "action"          : "No Missing",
+                "fill_val"        : None,
+                "strategy"        : "No action needed",
+                "missing_ratio"   : 0.0,
+                "indicator_added" : False,
+            }
+            continue
+
+        logger.info(
+            "  [Categorical] '%s' — missing ratio: %.2f %%",
+            col, missing_ratio * 100
+        )
+
+        # Add missing indicator column
+        indicator_name    = col + "_was_missing"
+        df[indicator_name] = df[col].isna().astype(int)
+
+        if missing_ratio < threshold:
+            # Low missing → use Mode
+            mode_vals = df[col].mode(dropna=True)
+            if len(mode_vals) > 0:
+                fill_value = str(mode_vals[0])
+                strategy   = "Mode"
+            else:
+                fill_value = "Unknown"
+                strategy   = "Unknown (no mode found)"
+        else:
+            # High missing → use "Unknown"
+            fill_value = "Unknown"
+            strategy   = "Unknown"
+
+        df[col] = df[col].fillna(fill_value)
+
+        categorical_report[col] = {
+            "action"          : f"Filled {int(missing_ratio * len(df))} NaN with {strategy} = '{fill_value}'",
+            "fill_val"        : fill_value,
+            "strategy"        : strategy,
+            "missing_ratio"   : round(float(missing_ratio), 6),
+            "indicator_added" : True,
+            "indicator_col"   : indicator_name,
+        }
+        logger.info(
+            "  [Categorical] '%s': imputed with %s ('%s')",
+            col, strategy, fill_value
+        )
+
+    return df, categorical_report
+
+
+def handle_missing_values(df):
+    """
+    Master missing-value pipeline — called by perform_eda().
+
+    Full pipeline order  (matches industry best practice)
+    ------------------------------------------------------
+    Step 0 : Standardise fake-missing values  ("NA", "", "-" → NaN)
+    Step 1 : Drop 100 %-empty columns
+    Step 2 : Drop columns with > 50 % missing
+    Step 3 : Numerical missing handler  (threshold-aware + skewness)
+    Step 4 : Categorical missing handler (threshold-aware + mode/Unknown)
+    Step 5 : Final NaN sweep  (safety net — catches edge cases)
+    Step 6 : Time-series guard  (ffill → bfill on date-ordered data)
+
+    Returns
+    -------
+    df              — fully cleaned DataFrame
+    handling_report — rich per-column dict consumed by frontend panels:
+        missing_before    int   — NaN count before cleaning
+        missing_after     int   — NaN count after cleaning
+        method            str   — human-readable action taken
+        col_type          str   — "Numeric" | "Categorical"
+        fill_value        str   — actual value used to fill NaN
+        fill_strategy     str   — strategy description
+        strategy_reason   str   — WHY that strategy was chosen
+        missing_pct       float — % missing before cleaning
+        missing_ratio     float — fraction missing before cleaning
+        skewness          float — skewness value (Numeric only)
+        indicator_col     str   — name of _was_missing column (or None)
+        vc_before         dict  — top-10 value counts BEFORE
+        vc_after          dict  — top-10 value counts AFTER
+        sample_missing_rows list — up to 5 row indices with NaN
+    before_snapshot — raw snapshot dict  (retained for compatibility)
+    """
+    # ----------------------------------------------------------
+    # Step 0 — Standardise fake-missing values
+    # ----------------------------------------------------------
+    df = standardize_missing_values(df)
+
+    # ----------------------------------------------------------
+    # Take BEFORE snapshot AFTER standardising (captures true NaN)
+    # ----------------------------------------------------------
     before_snapshot = capture_before_snapshot(df)
+
     handling_report = {}
+    logger.info("Starting missing-value handling pipeline ...")
+
+    # ----------------------------------------------------------
+    # Step 1 — Drop 100 %-empty columns
+    # ----------------------------------------------------------
+    df, dropped_empty = drop_fully_empty_columns(df)
+
+    # ----------------------------------------------------------
+    # Step 2 — Drop columns with > 50 % missing values
+    # ----------------------------------------------------------
     total_rows      = len(df)
-    total_cols      = len(df.columns)
-
-    logger.info("Starting missing-value handling ...")
-
-    # ----------------------------------------------------------
-    # STAGE 1a — Drop columns with > 50 % missing values
-    # ----------------------------------------------------------
     missing_percent = df.isnull().sum() / total_rows
     cols_to_drop    = missing_percent[missing_percent > 0.5].index.tolist()
+    # Exclude already-dropped columns
+    cols_to_drop    = [c for c in cols_to_drop if c in df.columns]
 
     if cols_to_drop:
         logger.info(
@@ -634,114 +1075,27 @@ def handle_missing_values(df):
         df = df.drop(columns=cols_to_drop)
 
     # ----------------------------------------------------------
-    # STAGE 1b — Drop rows when overall NaN rate < 5 %
+    # Step 3 — Auto-cast object columns that are actually numeric
     # ----------------------------------------------------------
-    overall_missing_rate = (
-        df.isnull().sum().sum() / (df.shape[0] * df.shape[1])
-        if df.shape[0] * df.shape[1] > 0 else 0
-    )
-    if overall_missing_rate < 0.05 and df.isnull().sum().sum() > 0:
-        logger.info(
-            "Very few missing values (%.2f %%) — dropping affected rows",
-            overall_missing_rate * 100
-        )
-        df = df.dropna()
+    for col in df.select_dtypes(include="object").columns:
+        converted = pd.to_numeric(df[col], errors="coerce")
+        if converted.notna().sum() > len(df) * 0.7:
+            df[col] = converted
+            logger.info("  Column '%s' cast object -> numeric", col)
 
     # ----------------------------------------------------------
-    # STAGE 2 — Per-column imputation
+    # Step 4 — Numerical missing handler
     # ----------------------------------------------------------
-    for col in df.columns:
-        missing_before = int(df[col].isnull().sum())
-        method         = "No Missing"
-
-        # Auto-cast object columns that are actually numeric
-        if df[col].dtype == "object":
-            converted = pd.to_numeric(df[col], errors="coerce")
-            if converted.notna().sum() > len(df) * 0.7:
-                df[col] = converted
-                logger.info("  Column '%s' cast object -> numeric", col)
-
-        # ---- NUMERIC: skewness-aware fill --------------------
-        if pd.api.types.is_numeric_dtype(df[col]):
-            if missing_before > 0:
-                skewness = df[col].skew()
-
-                if -0.5 < skewness < 0.5:
-                    # Symmetric distribution -> mean
-                    fill_val = df[col].mean()
-                    if not np.isnan(fill_val):
-                        fill_val = round(float(fill_val), 4)
-                        df[col]  = df[col].fillna(fill_val)
-                        method   = (
-                            f"Filled with Mean ({fill_val})"
-                            f"  [symmetric skew={skewness:.2f}]"
-                        )
-                        logger.info("  [Numeric] '%s': %s", col, method)
-                    else:
-                        method = "Mean is NaN — Left Empty"
-                else:
-                    # Skewed distribution -> median (more robust)
-                    fill_val = df[col].median()
-                    if not np.isnan(fill_val):
-                        fill_val = round(float(fill_val), 4)
-                        df[col]  = df[col].fillna(fill_val)
-                        method   = (
-                            f"Filled with Median ({fill_val})"
-                            f"  [skewed skew={skewness:.2f}]"
-                        )
-                        logger.info("  [Numeric] '%s': %s", col, method)
-                    else:
-                        method = "Median is NaN — Left Empty"
-
-        # ---- CATEGORICAL: mode fill --------------------------
-        elif df[col].dtype == "object":
-            # Preserve real NaN; strip whitespace on non-null values
-            df[col] = df[col].where(
-                df[col].isnull(),
-                df[col].astype(str).str.strip()
-            )
-            # Treat empty strings as NaN so fillna() catches them
-            df[col] = df[col].replace("", np.nan)
-
-            if missing_before > 0:
-                mode_series = df[col].dropna().mode()
-                if len(mode_series) > 0:
-                    mode_value = str(mode_series[0])
-                    df[col]    = df[col].fillna(mode_value)
-                    method     = f"Filled with Mode ('{mode_value}')"
-                    logger.info("  [Categorical] '%s': %s", col, method)
-                else:
-                    method = "No Mode Found — Left Empty"
-
-        missing_after = int(df[col].isnull().sum())
-
-        # Value counts AFTER cleaning (top-10 for comparison panel)
-        try:
-            vc_after = (
-                df[col].value_counts(dropna=False).head(10).to_dict()
-            )
-        except Exception:
-            vc_after = {}
-        vc_after = {str(k): int(v) for k, v in vc_after.items()}
-
-        # Only record columns still present in df
-        snap = before_snapshot.get(col, {})
-        handling_report[col] = {
-            "missing_before": missing_before,
-            "missing_after" : missing_after,
-            "method"        : method,
-            "col_type"      : snap.get("col_type",      "Unknown"),
-            "fill_value"    : snap.get("fill_value",    None),
-            "fill_strategy" : snap.get("fill_strategy", "—"),
-            "missing_pct"   : snap.get("missing_pct",   0),
-            "vc_before"     : snap.get("vc_before",     {}),
-            "vc_after"      : vc_after,
-        }
+    df, numeric_report = handle_numerical_missing(df, threshold=MISSING_THRESHOLD)
 
     # ----------------------------------------------------------
-    # STAGE 2b — Final NaN sweep (no sklearn dependency)
+    # Step 5 — Categorical missing handler
     # ----------------------------------------------------------
-    # Catch any remaining NaN values with simple pandas fillna
+    df, categorical_report = handle_categorical_missing(df, threshold=MISSING_THRESHOLD)
+
+    # ----------------------------------------------------------
+    # Step 6 — Final NaN sweep  (safety net)
+    # ----------------------------------------------------------
     for col in df.select_dtypes(include=np.number).columns:
         if df[col].isnull().any():
             df[col] = df[col].fillna(df[col].median())
@@ -752,7 +1106,7 @@ def handle_missing_values(df):
                 df[col] = df[col].fillna(mode_vals[0])
 
     # ----------------------------------------------------------
-    # STAGE 3 — Time-series guard: ffill then bfill
+    # Step 7 — Time-series guard: sort → ffill → bfill
     # ----------------------------------------------------------
     date_col = next(
         (c for c in ["Date", "date", "DATE"] if c in df.columns), None
@@ -760,8 +1114,8 @@ def handle_missing_values(df):
     if date_col:
         try:
             df = df.sort_values(date_col)
-            df = df.ffill()   # Forward fill (propagate last known value)
-            df = df.bfill()   # Backward fill (propagate next known value)
+            df = df.ffill()
+            df = df.bfill()
             logger.info(
                 "Time-series detected ('%s') — applied ffill -> bfill",
                 date_col
@@ -769,7 +1123,57 @@ def handle_missing_values(df):
         except Exception as exc:
             logger.warning("Time-series fill failed: %s", exc)
 
-    logger.info("Missing-value handling complete.")
+    # ----------------------------------------------------------
+    # Build unified handling_report for all columns
+    # ----------------------------------------------------------
+    all_sub_reports = {**numeric_report, **categorical_report}
+
+    for col in before_snapshot:
+        snap       = before_snapshot[col]
+        sub        = all_sub_reports.get(col, {})
+        col_action = sub.get("action", "No Missing")
+
+        # Value counts AFTER cleaning
+        try:
+            vc_after = df[col].value_counts(dropna=False).head(10).to_dict()
+        except Exception:
+            vc_after = {}
+        vc_after = {str(k): int(v) for k, v in vc_after.items()} if col in df.columns else {}
+
+        missing_after = int(df[col].isnull().sum()) if col in df.columns else 0
+
+        # Build rich strategy_reason for frontend "Handling" panel
+        col_type      = snap.get("col_type", "Unknown")
+        missing_ratio = snap.get("missing_ratio", 0)
+        skewness      = snap.get("skewness", None)
+        fill_val      = snap.get("fill_value", None)
+        fill_strat    = snap.get("fill_strategy", "—")
+        strategy_rsn  = snap.get("strategy_reason", "—")
+
+        handling_report[col] = {
+            # ── Core fields (used by existing table + panels) ──
+            "missing_before"  : snap.get("missing_count", 0),
+            "missing_after"   : missing_after,
+            "method"          : col_action,
+            "col_type"        : col_type,
+            "fill_value"      : fill_val,
+            "fill_strategy"   : fill_strat,
+            "missing_pct"     : snap.get("missing_pct", 0),
+            "vc_before"       : snap.get("vc_before", {}),
+            "vc_after"        : vc_after,
+            # ── Rich fields (used by new detailed panels) ──────
+            "missing_ratio"   : missing_ratio,
+            "skewness"        : skewness,
+            "strategy_reason" : strategy_rsn,
+            "indicator_col"   : snap.get("indicator_col", None),
+            "will_drop_rows"  : snap.get("will_drop_rows", False),
+            "sample_missing_rows": snap.get("sample_missing_rows", []),
+            # ── Sub-report detail ──────────────────────────────
+            "impute_strategy" : sub.get("strategy", "No action"),
+            "indicator_added" : sub.get("indicator_added", False),
+        }
+
+    logger.info("Missing-value handling pipeline complete.")
     return df, handling_report, before_snapshot
 
 
@@ -947,8 +1351,10 @@ def calculate_data_quality_score(df, missing_handling_report, duplicates):
 # =========================================================
 def build_preprocessing_pipeline(df, target_column):
     if not SKLEARN_AVAILABLE:
-        raise ImportError("scikit-learn is required for build_preprocessing_pipeline(). "
-                          "Install it with: pip install scikit-learn")
+        raise ImportError(
+            "scikit-learn is required for build_preprocessing_pipeline(). "
+            "Install it with: pip install scikit-learn"
+        )
 
     """
     Build a production-ready sklearn preprocessing pipeline and
@@ -1135,7 +1541,142 @@ def compute_scatter_pairs(df, numeric_cols, correlation, top_n=4):
 
 
 # =========================================================
-# 19  SMART AUTO-INSIGHTS GENERATOR
+# 19  FULL DATASET BUILDER  —  pd.option_context style
+# =========================================================
+def build_dataset_slices(df, handling_report):
+    """
+    Build pre-sliced views of the full dataset for the
+    "View Dataset" panel in the frontend.
+
+    Mirrors the pandas no-truncation pattern:
+
+        with pd.option_context(
+            'display.max_rows',    None,
+            'display.max_columns', None,
+            'display.max_colwidth', None,
+        ):
+            display(df)
+
+    Four percentage slices are pre-computed for both
+    df.head() and df.tail() so the browser can switch
+    between them instantly without re-requesting the server.
+
+    Head slices  (top of dataset)
+    ------------------------------
+    100%  df.head(n)          — all rows
+     75%  df.head(int(n*0.75))
+     50%  df.head(int(n*0.50))
+     25%  df.head(int(n*0.25))
+
+    Tail slices  (bottom of dataset)
+    ---------------------------------
+    100%  df.tail(n)          — all rows
+     75%  df.tail(int(n*0.75))  i.e. last 75 % of rows
+     50%  df.tail(int(n*0.50))
+     25%  df.tail(int(n*0.25))
+
+    Missing slice
+    -------------
+    Rows where ANY cell is null / NaN / empty — equivalent to:
+        df[df.isnull().any(axis=1)]
+
+    Cell serialisation
+    ------------------
+    - All values are passed through clean_json() for type safety.
+    - Null / NaN cells are kept as Python None (-> JSON null)
+      so the frontend can highlight them in red.
+    - String values retain their full width (no truncation).
+
+    Parameters
+    ----------
+    df               — cleaned DataFrame  (post-imputation)
+    handling_report  — used to compute missing_cols_count
+
+    Returns
+    -------
+    dict with keys:
+        head        — {100, 75, 50, 25}  each is list[dict]
+        tail        — {100, 75, 50, 25}  each is list[dict]
+        missing     — list[dict]  rows with ≥ 1 null
+        total_rows  — int
+        total_cols  — int
+        col_names   — list[str]
+        missing_cols_count — int  (columns that had missing values)
+    """
+    logger.info("Building dataset slices for View Dataset panel ...")
+
+    n    = len(df)
+    cols = df.columns.tolist()
+
+    # ----------------------------------------------------------
+    # Serialise the whole DataFrame once with None for NaN
+    # (mirrors pd.option_context max_colwidth=None — no truncation)
+    # ----------------------------------------------------------
+    df_safe = df.copy()
+    # Replace NaN / NaT / pd.NA with None for clean JSON output
+    df_safe = df_safe.where(df_safe.notna(), other=None)
+
+    # Convert datetime columns to ISO string for JSON compat
+    for col in df_safe.select_dtypes(include="datetime").columns:
+        df_safe[col] = df_safe[col].dt.strftime("%Y-%m-%d %H:%M:%S")
+
+    all_records = df_safe.to_dict(orient="records")
+
+    # ----------------------------------------------------------
+    # Head slices  (apply clean_json to each record for safety)
+    # ----------------------------------------------------------
+    head_slices = {
+        "100": [clean_json(r) for r in all_records],
+        "75" : [clean_json(r) for r in all_records[:max(1, int(n * 0.75))]],
+        "50" : [clean_json(r) for r in all_records[:max(1, int(n * 0.50))]],
+        "25" : [clean_json(r) for r in all_records[:max(1, int(n * 0.25))]],
+    }
+
+    # ----------------------------------------------------------
+    # Tail slices  (last X% of dataset)
+    # ----------------------------------------------------------
+    tail_slices = {
+        "100": [clean_json(r) for r in all_records],
+        "75" : [clean_json(r) for r in all_records[max(0, int(n * 0.25)):]],
+        "50" : [clean_json(r) for r in all_records[max(0, int(n * 0.50)):]],
+        "25" : [clean_json(r) for r in all_records[max(0, int(n * 0.75)):]],
+    }
+
+    # ----------------------------------------------------------
+    # Missing slice  — df[df.isnull().any(axis=1)]
+    # ----------------------------------------------------------
+    # Re-check on original df (before df_safe replacement)
+    missing_mask    = df.isnull().any(axis=1)
+    missing_records = [
+        clean_json(all_records[i])
+        for i, flag in enumerate(missing_mask)
+        if flag
+    ]
+
+    # Number of columns that originally had at least one missing value
+    missing_cols_count = sum(
+        1 for v in handling_report.values()
+        if v.get("missing_before", 0) > 0
+    )
+
+    logger.info(
+        "Dataset slices built — %d rows, %d cols, %d missing rows",
+        n, len(cols), len(missing_records),
+    )
+
+    return {
+        "head"              : head_slices,
+        "tail"              : tail_slices,
+        "missing"           : missing_records,
+        "total_rows"        : n,
+        "total_cols"        : len(cols),
+        "col_names"         : cols,
+        "missing_cols_count": missing_cols_count,
+    }
+
+
+# =========================================================
+# 20  SMART AUTO-INSIGHTS GENERATOR
 # =========================================================
 def generate_insights(
     df,
@@ -1298,7 +1839,165 @@ def generate_insights(
 
 
 # =========================================================
-# 20  MAIN EDA FUNCTION  —  perform_eda()
+# 22  MISSING ANALYSIS BUILDER  — feeds the 3 frontend panels
+# =========================================================
+def _build_missing_analysis(before_snapshot, handling_report, df_clean):
+    """
+    Build the three data structures consumed by the frontend
+    Missing Value Analysis panels:
+
+        📋 BEFORE Cleaning     — every column/row with missing values
+        ⚙️  HANDLING Strategy  — per-column decision logic (why + what)
+        ✅ AFTER  Cleaning     — before → handling → after comparison
+
+    Returns
+    -------
+    dict with keys:
+        before      — list of column-level missing summaries
+        handling    — list of per-column strategy objects (Numeric + Cat)
+        after       — list of before/handling/after comparison objects
+        totals      — summary counts for header chips
+    """
+    total_rows = list(before_snapshot.values())[0]["total_rows"] if before_snapshot else 0
+
+    # ──────────────────────────────────────────────────────────
+    # BEFORE — all columns that had missing values
+    # ──────────────────────────────────────────────────────────
+    before_list = []
+    total_missing_cells   = 0
+    total_missing_columns = 0
+
+    for col, snap in before_snapshot.items():
+        mc = snap.get("missing_count", 0)
+        if mc == 0:
+            continue
+        total_missing_cells   += mc
+        total_missing_columns += 1
+        pct = snap.get("missing_pct", 0)
+
+        before_list.append({
+            "col"          : col,
+            "col_type"     : snap.get("col_type", "Unknown"),
+            "missing_count": mc,
+            "missing_pct"  : pct,
+            "missing_ratio": snap.get("missing_ratio", 0),
+            "total_rows"   : total_rows,
+            # Top-5 non-null sample values
+            "sample_values": [
+                k for k in snap.get("vc_before", {}).keys()
+                if k not in ("nan", "NaN", "None", "")
+            ][:5],
+            # Row indices that were missing (up to 5)
+            "sample_missing_rows": snap.get("sample_missing_rows", []),
+        })
+
+    # Sort by most missing first
+    before_list.sort(key=lambda x: x["missing_count"], reverse=True)
+
+    # ──────────────────────────────────────────────────────────
+    # HANDLING — per-column strategy explanation
+    # ──────────────────────────────────────────────────────────
+    handling_numeric     = []
+    handling_categorical = []
+
+    for col, snap in before_snapshot.items():
+        mc = snap.get("missing_count", 0)
+        if mc == 0:
+            continue
+
+        col_type      = snap.get("col_type", "Unknown")
+        strategy      = snap.get("fill_strategy", "—")
+        reason        = snap.get("strategy_reason", "—")
+        fill_val      = snap.get("fill_value", None)
+        skewness      = snap.get("skewness", None)
+        will_drop     = snap.get("will_drop_rows", False)
+        indicator     = snap.get("indicator_col", None)
+        missing_ratio = snap.get("missing_ratio", 0)
+
+        entry = {
+            "col"           : col,
+            "col_type"      : col_type,
+            "missing_count" : mc,
+            "missing_pct"   : snap.get("missing_pct", 0),
+            "missing_ratio" : missing_ratio,
+            "threshold_pct" : 5.0,
+            "strategy"      : strategy,
+            "reason"        : reason,
+            "fill_value"    : fill_val,
+            "will_drop_rows": will_drop,
+            "indicator_col" : indicator,
+            # Skewness info (Numeric only)
+            "skewness"      : skewness,
+            "skew_direction": (
+                "symmetric (|skew| < 0.5) → Mean"
+                if skewness is not None and abs(skewness) < 0.5
+                else "skewed (|skew| ≥ 0.5) → Median"
+                if skewness is not None
+                else None
+            ),
+        }
+
+        if col_type == "Numeric":
+            handling_numeric.append(entry)
+        else:
+            handling_categorical.append(entry)
+
+    # ──────────────────────────────────────────────────────────
+    # AFTER — before → handling → after comparison per column
+    # ──────────────────────────────────────────────────────────
+    after_list = []
+
+    for col, snap in before_snapshot.items():
+        mc_before = snap.get("missing_count", 0)
+        if mc_before == 0:
+            continue
+
+        report     = handling_report.get(col, {})
+        mc_after   = report.get("missing_after", 0)
+        fixed      = mc_before > 0 and mc_after == 0
+        method_str = report.get("method", "—")
+
+        after_list.append({
+            "col"           : col,
+            "col_type"      : snap.get("col_type", "Unknown"),
+            # ── BEFORE ──────────────────────────────────────
+            "before_count"  : mc_before,
+            "before_pct"    : snap.get("missing_pct", 0),
+            "vc_before"     : snap.get("vc_before", {}),
+            # ── HANDLING ────────────────────────────────────
+            "strategy"      : snap.get("fill_strategy", "—"),
+            "reason"        : snap.get("strategy_reason", "—"),
+            "fill_value"    : snap.get("fill_value", None),
+            "indicator_col" : snap.get("indicator_col", None),
+            # ── AFTER ───────────────────────────────────────
+            "after_count"   : mc_after,
+            "after_pct"     : round((mc_after / total_rows * 100), 2) if total_rows > 0 else 0,
+            "vc_after"      : report.get("vc_after", {}),
+            "method"        : method_str,
+            "is_fixed"      : fixed,
+            "status"        : "✔ Fixed" if fixed else ("⚠ Remaining" if mc_after > 0 else "✔ Clean"),
+        })
+
+    after_list.sort(key=lambda x: x["before_count"], reverse=True)
+
+    return {
+        "before"  : before_list,
+        "handling": {
+            "numeric"    : handling_numeric,
+            "categorical": handling_categorical,
+        },
+        "after"   : after_list,
+        "totals"  : {
+            "missing_columns": total_missing_columns,
+            "missing_cells"  : total_missing_cells,
+            "total_rows"     : total_rows,
+            "total_cols"     : len(before_snapshot),
+        },
+    }
+
+
+# =========================================================
+# 23  MAIN EDA FUNCTION  —  perform_eda()
 # =========================================================
 def perform_eda(df):
     """
@@ -1318,12 +2017,19 @@ def perform_eda(df):
      9.  Histogram data for numeric columns    (20 bins)
     10.  Pearson correlation matrix
     11.  Count duplicate rows
-    12.  Build 10-row dataset preview
+    12.  Build 10-row dataset preview  (legacy — small panels)
     13.  Boxplot whisker / IQR / outlier data
     14.  Scatter data for top-4 correlated pairs
     15.  Data quality score  (0 – 100)
     16.  Z-score anomaly detection
     17.  Smart auto-insights generation
+    18.  Full dataset slices  (head/tail/missing at 25/50/75/100%)
+         Mirrors:
+           with pd.option_context(
+               'display.max_rows',    None,
+               'display.max_columns', None,
+               'display.max_colwidth', None,
+           ): display(df)
 
     Returns
     -------
@@ -1337,7 +2043,7 @@ def perform_eda(df):
     rows, columns = df.shape
     logger.info("EDA started — %d rows × %d columns", rows, columns)
 
-    # Step 1 — Capture df.info() string for the Structure panel
+    # Step 1 — Capture df.info() string BEFORE any cleaning
     buffer      = StringIO()
     df.info(buf=buffer)
     info_string = buffer.getvalue()
@@ -1345,31 +2051,51 @@ def perform_eda(df):
     # Step 2 — Unique-value counts captured BEFORE any cleaning
     nunique_data = df.nunique().to_dict()
 
-    # Step 3 — Detect and convert datetime columns
+    # Step 3 — Standardise fake-missing values first
+    #          Converts "", "NA", "N/A", "null", "-", "?" → np.nan
+    #          Must run BEFORE date parsing or imputation
+    df = standardize_missing_values(df)
+
+    # Step 4 — Drop 100 %-empty columns (zero information, keep rest)
+    df, dropped_empty_cols = drop_fully_empty_columns(df)
+
+    # Step 5 — Detect and convert datetime columns
     #          Equivalent to:  df['Date'] = pd.to_datetime(df['Date'])
     df, detected_dates, date_format_map = try_parse_dates(df)
 
-    # Step 4 — Handle missing values
-    #          Drop cols (>50% missing), drop rows (<5% overall),
-    #          then skewness-aware imputation + sklearn fallback + ffill/bfill
+    # Step 6 — Fill missing date sequence gaps (daily/monthly/yearly)
+    #          Detects frequency → reindexes → fills gaps automatically
+    date_gap_report = {}
+    for date_col in detected_dates:
+        df, freq, gaps_filled = fill_missing_sequence(df, date_col, mode="sequence")
+        date_gap_report[date_col] = {
+            "frequency"  : freq,
+            "gaps_filled": gaps_filled,
+        }
+
+    # Step 7 — Handle all missing values (full industry pipeline)
+    #          Numerical: threshold-aware + skewness → mean/median
+    #          Categorical: threshold-aware → mode / "Unknown"
+    #          Adds _was_missing indicator columns
+    #          Final NaN sweep + time-series ffill/bfill guard
     df, handling_report, before_snapshot = handle_missing_values(df)
 
-    # Step 5 — Classify column types after cleaning
+    # Step 8 — Classify column types after cleaning
     #          Equivalent to:  df.select_dtypes(...)
     numeric_cols     = df.select_dtypes(include=np.number).columns.tolist()
     categorical_cols = df.select_dtypes(include="object").columns.tolist()
     datetime_cols    = df.select_dtypes(include="datetime").columns.tolist()
 
-    # Step 6 — Extended statistical summary
+    # Step 9 — Extended statistical summary
     #          Equivalent to:  df.describe() + skew + kurtosis + CV
     stats = statistical_summary(df, numeric_cols)
 
-    # Step 7 — IQR outlier detection
-    #          Same boundaries as:  sns.boxplot(x=df['col'])
+    # Step 10 — IQR outlier detection
+    #           Same boundaries as:  sns.boxplot(x=df['col'])
     outlier_report = detect_outliers(df, numeric_cols)
 
-    # Step 8 — Top-50 value counts per categorical column
-    #          Equivalent to:  df['col'].value_counts()
+    # Step 11 — Top-50 value counts per categorical column
+    #           Equivalent to:  df['col'].value_counts()
     value_counts = {}
     for col in categorical_cols:
         try:
@@ -1379,8 +2105,8 @@ def perform_eda(df):
         except Exception:
             value_counts[col] = {}
 
-    # Step 9 — Histogram data (20 bins per numeric column)
-    #          Equivalent to:  plt.hist(df['col'])  /  df.hist()
+    # Step 12 — Histogram data (20 bins per numeric column)
+    #           Equivalent to:  plt.hist(df['col'])  /  df.hist()
     histograms = {}
     for col in numeric_cols:
         values = df[col].dropna()
@@ -1391,45 +2117,60 @@ def perform_eda(df):
                 "counts": counts.tolist(),
             }
 
-    # Step 10 — Pearson correlation matrix
+    # Step 13 — Pearson correlation matrix
     #           Equivalent to:  df.corr() / sns.heatmap(df.corr(), annot=True)
     correlation = {}
     numeric_df  = df.select_dtypes(include=np.number)
     if len(numeric_df.columns) >= 2:
         correlation = numeric_df.corr().fillna(0).to_dict()
 
-    # Step 11 — Count exact duplicate rows
+    # Step 14 — Count exact duplicate rows
     #           Equivalent to:  df.duplicated().sum()
     duplicates = int(df.duplicated().sum())
 
-    # Step 12 — 10-row preview for the Data Preview panel
-    #           Equivalent to:  df.head()
+    # Step 15 — 10-row legacy preview  (used by other frontend panels)
+    #           Equivalent to:  df.head(10)
     preview = df.head(10).to_dict(orient="records")
 
-    # Step 13 — Boxplot whisker / box / outlier coordinates
+    # Step 16 — Boxplot whisker / box / outlier coordinates
     #           Equivalent to:  sns.boxplot(x=df['col'])
     boxplots = compute_boxplot_data(df, numeric_cols)
 
-    # Step 14 — Scatter data for top-4 most correlated pairs
+    # Step 17 — Scatter data for top-4 most correlated pairs
     #           Equivalent to:  sns.scatterplot(x='A', y='B', data=df)
     scatter_pairs = compute_scatter_pairs(
         df, numeric_cols, correlation, top_n=4
     )
 
-    # Step 15 — Overall data quality score (0–100)
+    # Step 18 — Overall data quality score (0–100)
     quality_score = calculate_data_quality_score(
         df, handling_report, duplicates
     )
 
-    # Step 16 — Z-score anomaly detection  (|Z| > 3)
+    # Step 19 — Z-score anomaly detection  (|Z| > 3)
     anomalies = detect_anomalies(df, numeric_cols)
 
-    # Step 17 — Smart auto-insights
+    # Step 20 — Smart auto-insights
     insights = generate_insights(
         df, numeric_cols, categorical_cols, datetime_cols,
         handling_report, outlier_report, duplicates, date_format_map,
         anomalies     = anomalies,
         quality_score = quality_score,
+    )
+
+    # Step 21 — Full dataset slices for the "View Dataset" panel
+    #
+    #   Mirrors pandas no-truncation pattern:
+    #     with pd.option_context('display.max_rows', None,
+    #         'display.max_columns', None, 'display.max_colwidth', None):
+    #         display(df)
+    #
+    dataset_slices = build_dataset_slices(df, handling_report)
+
+    # Step 22 — Build rich missing_analysis for the 3-panel frontend view
+    #           (BEFORE / HANDLING STRATEGY / AFTER)
+    missing_analysis = _build_missing_analysis(
+        before_snapshot, handling_report, df
     )
 
     logger.info("EDA complete — quality score: %.1f", quality_score)
@@ -1439,7 +2180,7 @@ def perform_eda(df):
     # ----------------------------------------------------------
     result = {
 
-        # Overview panel — shape + column type lists
+        # ── Overview panel ────────────────────────────────────
         "overview": {
             "rows"               : rows,
             "columns"            : columns,
@@ -1449,39 +2190,50 @@ def perform_eda(df):
             "date_formats"       : date_format_map,
         },
 
-        # Structure panel — df.info() + nunique
+        # ── Structure panel ───────────────────────────────────
         "dataset_info": info_string,
         "nunique"      : nunique_data,
 
-        # Data Quality panel — before / after cleaning report
+        # ── Data Quality panel ────────────────────────────────
         "missing_handling_process": handling_report,
 
-        # Quality metrics
+        # ── Rich missing-value analysis (3-panel: before/handling/after) ──
+        # Used by the new frontend renderMissingBefore /
+        # renderMissingHandling / renderMissingAfter functions.
+        "missing_analysis": missing_analysis,
+
         "data_quality": {
-            "duplicates"   : duplicates,
-            "outliers"     : outlier_report,
-            "quality_score": quality_score,
-            "anomalies"    : anomalies,
+            "duplicates"      : duplicates,
+            "outliers"        : outlier_report,
+            "quality_score"   : quality_score,
+            "anomalies"       : anomalies,
+            "dropped_empty_cols": dropped_empty_cols,
+            "date_gap_report" : date_gap_report,
         },
 
-        # Analytics panels
+        # ── Analytics panels ──────────────────────────────────
         "statistics"  : stats,
         "value_counts": value_counts,
-        "preview"     : preview,
 
-        # Chart data for all frontend Chart.js renderers
+        # ── Legacy 10-row preview (used by small panels) ──────
+        "preview": preview,
+
+        # ── View Dataset panel ────────────────────────────────
+        "dataset_slices": dataset_slices,
+
+        # ── Chart data ────────────────────────────────────────
         "visualization": {
-            "histograms"   : histograms,     # 20-bin histogram per numeric col
-            "boxplots"     : boxplots,        # IQR whisker + outlier pts
-            "scatter_pairs": scatter_pairs,   # top-4 correlated pairs (max 300 pts each)
+            "histograms"   : histograms,
+            "boxplots"     : boxplots,
+            "scatter_pairs": scatter_pairs,
         },
 
-        # Correlation heatmap
+        # ── Correlation heatmap ───────────────────────────────
         "advanced_visualization": {
-            "correlation": correlation,       # Pearson matrix — sns.heatmap equivalent
+            "correlation": correlation,
         },
 
-        # Insights list + ISO timestamp
+        # ── Insights + timestamp ──────────────────────────────
         "insights"    : insights,
         "generated_at": datetime.now().isoformat(),
     }
