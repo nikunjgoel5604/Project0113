@@ -61,6 +61,7 @@
         .sidebar-logo h1 { font-family: var(--font-mono); font-size: 13px; color: var(--accent); letter-spacing: 2px; text-transform: uppercase; }
         .sidebar-logo p { font-size: 10px; color: var(--text-dim); margin-top: 4px; }
         .workspace-badge { display: inline-block; background: rgba(0,229,255,0.15); color: var(--accent); padding: 4px 8px; border-radius: 3px; font-size: 10px; margin-top: 6px; font-family: var(--font-mono); }
+        @keyframes slideInNotif { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
         .nav-section { padding: 20px 12px 0; }
         .nav-label { font-family: var(--font-mono); font-size: 9px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; padding: 0 8px; margin-bottom: 8px; }
         .nav-item {
@@ -1115,9 +1116,187 @@
                 <h2>// MY_WORKSPACES</h2>
                 <p>Create and manage your analysis projects</p>
             </div>
-            <button class="btn btn-primary" onclick="showCreateWorkspaceModal()">✨ Create New Workspace</button>
-            <div id="workspacesContainer" style="margin-top: 20px;"></div>
+
+            <!-- Workspace Stats Bar -->
+            <div style="display:grid; grid-template-columns: repeat(4,1fr); gap:12px; margin-bottom:20px;">
+                <div class="card" style="padding:14px; text-align:center;">
+                    <div style="font-size:22px; font-weight:700; color:var(--accent);" id="statWsCount">0</div>
+                    <div style="font-size:11px; color:var(--text-dim); margin-top:4px; font-family:var(--font-mono);">WORKSPACES</div>
+                </div>
+                <div class="card" style="padding:14px; text-align:center;">
+                    <div style="font-size:22px; font-weight:700; color:#a78bfa;" id="statFilesShared">0</div>
+                    <div style="font-size:11px; color:var(--text-dim); margin-top:4px; font-family:var(--font-mono);">FILES SHARED</div>
+                </div>
+                <div class="card" style="padding:14px; text-align:center;">
+                    <div style="font-size:22px; font-weight:700; color:#34d399;" id="statMembers">0</div>
+                    <div style="font-size:11px; color:var(--text-dim); margin-top:4px; font-family:var(--font-mono);">MEMBERS</div>
+                </div>
+                <div class="card" style="padding:14px; text-align:center;">
+                    <div style="font-size:22px; font-weight:700; color:#fb923c;" id="statMsgs">0</div>
+                    <div style="font-size:11px; color:var(--text-dim); margin-top:4px; font-family:var(--font-mono);">MESSAGES</div>
+                </div>
+            </div>
+
+            <!-- Action Buttons -->
+            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:20px;">
+                <button class="btn btn-primary" onclick="showCreateWorkspaceModal()">✨ Create New Workspace</button>
+                <button class="btn btn-secondary" onclick="openShareFileModal(null)">📤 Share File</button>
+                <button class="btn btn-secondary" onclick="openGroupChat()">💬 Group Chat</button>
+                <button class="btn btn-secondary" onclick="startVideoCall()">📹 Video Conference</button>
+            </div>
+
+            <!-- Workspaces Grid -->
+            <div id="workspacesContainer" style="margin-top:4px;"></div>
         </section>
+
+        <!-- ===== SHARE FILE MODAL ===== -->
+        <div id="shareFileModal" class="modal">
+            <div class="modal-content" style="max-width:500px;">
+                <div class="modal-title">📤 Share File</div>
+                <div class="form-group">
+                    <label class="form-label">Upload File to Share</label>
+                    <div id="shareDropZone" style="border:2px dashed var(--accent); border-radius:8px; padding:30px; text-align:center; cursor:pointer; transition:all 0.2s;" onclick="document.getElementById('shareFileInput').click()">
+                        <div style="font-size:32px; margin-bottom:8px;">📁</div>
+                        <div style="color:var(--text-dim); font-size:13px;">Click to select or drag & drop</div>
+                        <div style="font-size:11px; color:var(--text-dim); margin-top:4px;">CSV, Excel, PDF, Images, etc.</div>
+                        <input type="file" id="shareFileInput" style="display:none" onchange="handleShareFileSelect(event)">
+                    </div>
+                    <div id="shareFilePreview" style="display:none; margin-top:10px; padding:10px; background:var(--bg-tertiary); border-radius:6px; font-size:13px;"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Share With (Recipients)</label>
+                    <input type="text" id="shareRecipients" class="form-input" placeholder="Enter email or team member name">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Message (optional)</label>
+                    <textarea id="shareMessage" class="form-textarea" placeholder="Add a message..." style="height:70px;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Permission</label>
+                    <select id="sharePermission" class="form-input">
+                        <option value="view">View Only</option>
+                        <option value="edit">Can Edit</option>
+                        <option value="download">Can Download</option>
+                    </select>
+                </div>
+                <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:20px;">
+                    <button class="btn btn-outline" onclick="closeModal('shareFileModal')">Cancel</button>
+                    <button class="btn btn-primary" onclick="sendSharedFile()">📤 Send File</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== RECEIVED FILES MODAL ===== -->
+        <div id="receivedFilesModal" class="modal">
+            <div class="modal-content" style="max-width:560px;">
+                <div class="modal-title">📥 Received Files</div>
+                <div id="receivedFilesList" style="max-height:400px; overflow-y:auto;"></div>
+                <div style="text-align:right; margin-top:16px;">
+                    <button class="btn btn-outline" onclick="closeModal('receivedFilesModal')">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== VIDEO CALL MODAL ===== -->
+        <div id="videoCallModal" class="modal">
+            <div class="modal-content" style="max-width:700px;">
+                <div class="modal-title">📹 Video Conference</div>
+                <!-- Simulated video grid -->
+                <div id="videoGrid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px;">
+                    <!-- Self -->
+                    <div style="background:var(--bg-tertiary); border-radius:8px; aspect-ratio:16/9; display:flex; flex-direction:column; align-items:center; justify-content:center; position:relative; border:2px solid var(--accent);">
+                        <div style="font-size:40px;">🧑‍💻</div>
+                        <div style="font-size:12px; color:var(--accent); margin-top:6px; font-family:var(--font-mono);">YOU (Host)</div>
+                        <div style="position:absolute; top:8px; right:8px; background:var(--accent); border-radius:4px; padding:2px 6px; font-size:10px; color:#000; font-family:var(--font-mono);">🔴 LIVE</div>
+                    </div>
+                    <!-- Participant placeholders -->
+                    <div class="video-participant" style="background:var(--bg-tertiary); border-radius:8px; aspect-ratio:16/9; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px solid var(--border);">
+                        <div style="font-size:40px;">👤</div>
+                        <div style="font-size:12px; color:var(--text-dim); margin-top:6px; font-family:var(--font-mono);">Waiting...</div>
+                    </div>
+                    <div class="video-participant" style="background:var(--bg-tertiary); border-radius:8px; aspect-ratio:16/9; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px solid var(--border);">
+                        <div style="font-size:40px;">👤</div>
+                        <div style="font-size:12px; color:var(--text-dim); margin-top:6px; font-family:var(--font-mono);">Waiting...</div>
+                    </div>
+                    <div class="video-participant" style="background:var(--bg-tertiary); border-radius:8px; aspect-ratio:16/9; display:flex; flex-direction:column; align-items:center; justify-content:center; border:1px solid var(--border);">
+                        <div style="font-size:40px;">👤</div>
+                        <div style="font-size:12px; color:var(--text-dim); margin-top:6px; font-family:var(--font-mono);">Waiting...</div>
+                    </div>
+                </div>
+                <!-- Invite -->
+                <div class="form-group">
+                    <label class="form-label">Invite Participants</label>
+                    <div style="display:flex; gap:8px;">
+                        <input type="text" id="callInviteInput" class="form-input" placeholder="Email or name..." style="flex:1;">
+                        <button class="btn btn-primary" onclick="inviteToCall()">Invite</button>
+                    </div>
+                </div>
+                <!-- Share invite link -->
+                <div style="background:var(--bg-tertiary); border-radius:6px; padding:10px; font-size:12px; font-family:var(--font-mono); color:var(--text-dim); margin-bottom:12px; word-break:break-all;">
+                    🔗 https://data-analyzer.app/call/<span id="callRoomId">room_<span></span>
+                </div>
+                <!-- Call Controls -->
+                <div style="display:flex; gap:10px; justify-content:center; margin-bottom:16px;">
+                    <button class="btn btn-secondary" id="micBtn" onclick="toggleMic()" style="border-radius:50%; width:44px; height:44px; padding:0; font-size:18px;" title="Mute/Unmute">🎤</button>
+                    <button class="btn btn-secondary" id="camBtn" onclick="toggleCam()" style="border-radius:50%; width:44px; height:44px; padding:0; font-size:18px;" title="Camera">📷</button>
+                    <button class="btn btn-secondary" onclick="shareScreen()" style="border-radius:50%; width:44px; height:44px; padding:0; font-size:18px;" title="Share Screen">🖥️</button>
+                    <button class="btn btn-secondary" onclick="openGroupChatFromCall()" style="border-radius:50%; width:44px; height:44px; padding:0; font-size:18px;" title="Chat">💬</button>
+                    <button class="btn" onclick="endCall()" style="background:#ef4444; color:#fff; border-radius:50%; width:44px; height:44px; padding:0; font-size:18px; border:none; cursor:pointer;" title="End Call">📵</button>
+                </div>
+                <div style="display:flex; justify-content:flex-end;">
+                    <button class="btn btn-outline" onclick="closeModal('videoCallModal')">Close Window</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== GROUP CHAT MODAL ===== -->
+        <div id="groupChatModal" class="modal">
+            <div class="modal-content" style="max-width:560px; display:flex; flex-direction:column; height:600px; padding:0; overflow:hidden;">
+                <!-- Chat Header -->
+                <div style="padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:var(--bg-secondary);">
+                    <div>
+                        <div style="font-family:var(--font-mono); font-size:14px; color:var(--accent);">💬 GROUP CHAT</div>
+                        <div style="font-size:12px; color:var(--text-dim); margin-top:2px;" id="chatWorkspaceName">Team & Clients</div>
+                    </div>
+                    <div style="display:flex; gap:8px; align-items:center;">
+                        <div id="onlineIndicator" style="width:8px; height:8px; background:#34d399; border-radius:50%;"></div>
+                        <span style="font-size:12px; color:var(--text-dim);" id="onlineCount">3 online</span>
+                        <button onclick="closeModal('groupChatModal')" style="background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:18px;">✕</button>
+                    </div>
+                </div>
+                <!-- Members Bar -->
+                <div style="padding:8px 16px; border-bottom:1px solid var(--border); display:flex; gap:8px; overflow-x:auto; background:var(--bg-tertiary);">
+                    <div style="display:flex; align-items:center; gap:6px; padding:4px 10px; background:rgba(0,229,255,0.1); border-radius:20px; font-size:12px; white-space:nowrap;">
+                        <div style="width:8px; height:8px; background:#34d399; border-radius:50%;"></div>
+                        <span style="color:var(--accent); font-family:var(--font-mono);">You</span>
+                    </div>
+                    <div class="chat-member" style="display:flex; align-items:center; gap:6px; padding:4px 10px; background:var(--bg-secondary); border-radius:20px; font-size:12px; white-space:nowrap;">
+                        <div style="width:8px; height:8px; background:#34d399; border-radius:50%;"></div>
+                        <span style="color:var(--text-dim);">Alice (Client)</span>
+                    </div>
+                    <div class="chat-member" style="display:flex; align-items:center; gap:6px; padding:4px 10px; background:var(--bg-secondary); border-radius:20px; font-size:12px; white-space:nowrap;">
+                        <div style="width:8px; height:8px; background:#fb923c; border-radius:50%;"></div>
+                        <span style="color:var(--text-dim);">Bob (Team)</span>
+                    </div>
+                    <div class="chat-member" style="display:flex; align-items:center; gap:6px; padding:4px 10px; background:var(--bg-secondary); border-radius:20px; font-size:12px; white-space:nowrap;">
+                        <div style="width:8px; height:8px; background:#a78bfa; border-radius:50%;"></div>
+                        <span style="color:var(--text-dim);">Sara (Team)</span>
+                    </div>
+                    <button onclick="addChatMember()" style="padding:4px 10px; background:none; border:1px dashed var(--border); border-radius:20px; color:var(--text-dim); font-size:12px; cursor:pointer; white-space:nowrap;">+ Add</button>
+                </div>
+                <!-- Messages -->
+                <div id="chatMessages" style="flex:1; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:10px; background:var(--bg-primary);"></div>
+                <!-- Typing Indicator -->
+                <div id="typingIndicator" style="padding:4px 16px; font-size:11px; color:var(--text-dim); font-style:italic; height:20px;"></div>
+                <!-- Input -->
+                <div style="padding:12px 16px; border-top:1px solid var(--border); background:var(--bg-secondary); display:flex; gap:8px; align-items:flex-end;">
+                    <button onclick="document.getElementById('chatFileInput').click()" style="background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:18px; padding:4px;" title="Attach File">📎</button>
+                    <input type="file" id="chatFileInput" style="display:none" onchange="sendFileInChat(event)">
+                    <textarea id="chatInput" class="form-textarea" placeholder="Type a message..." style="flex:1; height:38px; min-height:38px; max-height:100px; resize:none; padding:8px 12px; font-size:13px;" onkeydown="handleChatKey(event)" oninput="this.style.height='38px'; this.style.height=this.scrollHeight+'px'; showTyping();"></textarea>
+                    <button class="btn btn-primary" onclick="sendChatMessage()" style="padding:8px 16px;">Send</button>
+                </div>
+            </div>
+        </div>
 
         <!-- UPLOAD SECTION -->
         <section id="section-upload" class="section active">
@@ -1726,6 +1905,13 @@
             name: name,
             description: desc,
             createdAt: new Date().toLocaleString(),
+            created: new Date().toLocaleDateString(),
+            lastActivity: 'Just now',
+            status: 'active',
+            tags: [],
+            members: [],
+            sharedFiles: [],
+            messages: [],
             data: null
         };
 
@@ -1745,45 +1931,404 @@
 
         container.innerHTML = '';
         if (workspaces.length === 0) {
-            container.innerHTML = '<p style="color: var(--text-dim); text-align: center; padding: 40px;">No workspaces yet. Create one!</p>';
+            container.innerHTML = `
+                <div style="text-align:center; padding:60px 20px; color:var(--text-dim);">
+                    <div style="font-size:48px; margin-bottom:16px;">🗂️</div>
+                    <div style="font-size:16px; margin-bottom:8px; color:var(--text-primary);">No Workspaces Yet</div>
+                    <div style="font-size:13px;">Create your first workspace to start collaborating and analyzing data.</div>
+                </div>`;
+            updateWorkspaceStats();
             return;
         }
+
+        const statusColors = { active: '#34d399', paused: '#fb923c', archived: '#6b7280' };
+        const statusLabels = { active: '● ACTIVE', paused: '⏸ PAUSED', archived: '📦 ARCHIVED' };
 
         workspaces.forEach(ws => {
             const card = document.createElement('div');
             card.className = 'card';
+            card.style.cssText = 'margin-bottom:12px; transition:all 0.2s;';
+            const filesCount = ws.sharedFiles ? ws.sharedFiles.length : 0;
+            const membersCount = ws.members ? ws.members.length : 0;
+            const msgsCount = ws.messages ? ws.messages.length : 0;
+            const status = ws.status || 'active';
+            const created = ws.created ? new Date(ws.created).toLocaleDateString() : 'Today';
+            const lastActivity = ws.lastActivity || 'Just now';
+
             card.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;">
-                    <div style="flex: 1;">
-                        <h3 style="font-size: 16px; margin-bottom: 8px;">${ws.name}</h3>
-                        <p style="color: var(--text-dim); font-size: 13px;">${ws.description}</p>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+                    <div style="flex:1;">
+                        <div style="display:flex; align-items:center; gap:10px; margin-bottom:6px;">
+                            <h3 style="font-size:16px; margin:0;">${ws.name}</h3>
+                            <span style="font-size:10px; color:${statusColors[status]}; font-family:var(--font-mono); background:rgba(0,229,255,0.07); padding:2px 8px; border-radius:4px;">${statusLabels[status]}</span>
+                        </div>
+                        <p style="color:var(--text-dim); font-size:13px; margin:0 0 8px 0;">${ws.description || 'No description'}</p>
+                        <div style="display:flex; gap:16px; font-size:12px; color:var(--text-dim); font-family:var(--font-mono);">
+                            <span>📁 ${filesCount} files</span>
+                            <span>👥 ${membersCount} members</span>
+                            <span>💬 ${msgsCount} messages</span>
+                            <span>🕐 ${lastActivity}</span>
+                            <span>📅 ${created}</span>
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+                        ${ws.tags ? ws.tags.map(t => `<span style="font-size:10px; background:rgba(0,229,255,0.1); color:var(--accent); padding:2px 8px; border-radius:3px; font-family:var(--font-mono);">#${t}</span>`).join('') : ''}
                     </div>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn btn-primary btn-sm" onclick="openWorkspace(${ws.id})" style="flex: 1;">Open</button>
-                    <button class="btn btn-outline btn-sm" onclick="deleteWorkspace(${ws.id})">🗑️</button>
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                    <button class="btn btn-primary btn-sm" onclick="openWorkspace(${ws.id})" style="flex:1; min-width:80px;">OPEN</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openShareFileModal(${ws.id})" title="Share File">📤 Share</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openReceivedFiles(${ws.id})" title="Received Files">📥 Files</button>
+                    <button class="btn btn-secondary btn-sm" onclick="openGroupChatForWs(${ws.id})" title="Group Chat" style="position:relative;">
+                        💬 Chat
+                        ${msgsCount > 0 ? `<span style="position:absolute; top:-4px; right:-4px; background:#ef4444; color:#fff; border-radius:50%; width:16px; height:16px; font-size:9px; display:flex; align-items:center; justify-content:center; font-family:var(--font-mono);">${msgsCount > 9 ? '9+' : msgsCount}</span>` : ''}
+                    </button>
+                    <button class="btn btn-secondary btn-sm" onclick="startVideoCallForWs(${ws.id})" title="Video Call">📹 Call</button>
+                    <button class="btn btn-outline btn-sm" onclick="deleteWorkspace(${ws.id})" title="Delete">🗑️</button>
                 </div>
             `;
             container.appendChild(card);
         });
+        updateWorkspaceStats();
+    }
+
+    function updateWorkspaceStats() {
+        const totalFiles = workspaces.reduce((a, ws) => a + (ws.sharedFiles ? ws.sharedFiles.length : 0), 0);
+        const totalMembers = workspaces.reduce((a, ws) => a + (ws.members ? ws.members.length : 0), 0);
+        const totalMsgs = workspaces.reduce((a, ws) => a + (ws.messages ? ws.messages.length : 0), 0);
+        const el = (id, v) => { const e = document.getElementById(id); if(e) e.textContent = v; };
+        el('statWsCount', workspaces.length);
+        el('statFilesShared', totalFiles);
+        el('statMembers', totalMembers);
+        el('statMsgs', totalMsgs);
     }
 
     function openWorkspace(wsId) {
         currentWorkspace = workspaces.find(w => w.id === wsId);
         if (currentWorkspace) {
+            currentWorkspace.lastActivity = 'Just now';
+            localStorage.setItem('dataviz_workspaces', JSON.stringify(workspaces));
             document.getElementById('currentWorkspace').textContent = currentWorkspace.name;
-            showToast(`📂 ${currentWorkspace.name}`);
+            showToast(`📂 Opened: ${currentWorkspace.name}`);
             showSection('upload');
         }
     }
 
     function deleteWorkspace(wsId) {
-        if (confirm('Delete this workspace?')) {
+        if (confirm('Delete this workspace? This cannot be undone.')) {
             workspaces = workspaces.filter(w => w.id !== wsId);
             localStorage.setItem('dataviz_workspaces', JSON.stringify(workspaces));
             renderWorkspaces();
-            showToast('🗑️ Deleted');
+            showToast('🗑️ Workspace deleted');
         }
+    }
+
+    // ═══ SHARE FILE SYSTEM ═══
+    let shareTargetWsId = null;
+    let shareSelectedFile = null;
+
+    function openShareFileModal(wsId) {
+        shareTargetWsId = wsId;
+        shareSelectedFile = null;
+        document.getElementById('shareFilePreview').style.display = 'none';
+        document.getElementById('shareRecipients').value = '';
+        document.getElementById('shareMessage').value = '';
+        document.getElementById('shareFileModal').classList.add('active');
+    }
+
+    function handleShareFileSelect(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        shareSelectedFile = file;
+        const preview = document.getElementById('shareFilePreview');
+        preview.style.display = 'block';
+        preview.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px;">
+                <span style="font-size:24px;">${getFileEmoji(file.name)}</span>
+                <div>
+                    <div style="color:var(--text-primary); font-weight:600;">${file.name}</div>
+                    <div style="color:var(--text-dim); font-size:11px;">${(file.size / 1024).toFixed(1)} KB · ${file.type || 'Unknown type'}</div>
+                </div>
+                <span style="margin-left:auto; color:#34d399;">✓ Ready</span>
+            </div>`;
+    }
+
+    function getFileEmoji(name) {
+        const ext = name.split('.').pop().toLowerCase();
+        const map = { csv: '📊', xlsx: '📊', xls: '📊', pdf: '📄', png: '🖼️', jpg: '🖼️', jpeg: '🖼️', txt: '📝', json: '🗂️', xml: '🗂️', zip: '📦' };
+        return map[ext] || '📁';
+    }
+
+    function sendSharedFile() {
+        if (!shareSelectedFile) { showToast('⚠️ Please select a file first'); return; }
+        const recipients = document.getElementById('shareRecipients').value.trim();
+        if (!recipients) { showToast('⚠️ Add at least one recipient'); return; }
+        const message = document.getElementById('shareMessage').value.trim();
+        const permission = document.getElementById('sharePermission').value;
+
+        const fileRecord = {
+            id: Date.now(),
+            name: shareSelectedFile.name,
+            size: shareSelectedFile.size,
+            type: shareSelectedFile.type,
+            sentAt: new Date().toLocaleString(),
+            recipients, message, permission, direction: 'sent'
+        };
+
+        if (shareTargetWsId !== null) {
+            const ws = workspaces.find(w => w.id === shareTargetWsId);
+            if (ws) {
+                if (!ws.sharedFiles) ws.sharedFiles = [];
+                ws.sharedFiles.push(fileRecord);
+                ws.lastActivity = 'Just now';
+                localStorage.setItem('dataviz_workspaces', JSON.stringify(workspaces));
+                renderWorkspaces();
+            }
+        }
+
+        // Simulate receiving a file back after 3 seconds (demo)
+        setTimeout(() => {
+            const received = { ...fileRecord, id: Date.now(), direction: 'received', sentAt: new Date().toLocaleString(), recipients: 'You', message: 'Here is the processed file!' };
+            const ws = workspaces.find(w => w.id === shareTargetWsId);
+            if (ws) { if (!ws.sharedFiles) ws.sharedFiles = []; ws.sharedFiles.push(received); localStorage.setItem('dataviz_workspaces', JSON.stringify(workspaces)); }
+            showNotification('📥 File Received', `${recipients} sent you a file: ${shareSelectedFile.name}`);
+        }, 3000);
+
+        closeModal('shareFileModal');
+        showToast(`📤 File shared with ${recipients}`);
+        showNotification('📤 File Sent', `${shareSelectedFile.name} shared with ${recipients}`);
+    }
+
+    function openReceivedFiles(wsId) {
+        const ws = workspaces.find(w => w.id === wsId);
+        const list = document.getElementById('receivedFilesList');
+        const files = ws ? (ws.sharedFiles || []) : [];
+        if (files.length === 0) {
+            list.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-dim);">No files shared yet in this workspace.</div>';
+        } else {
+            list.innerHTML = files.map(f => `
+                <div style="display:flex; align-items:center; gap:12px; padding:12px; border-bottom:1px solid var(--border); ${f.direction==='received'?'background:rgba(0,229,255,0.03)':''}">
+                    <span style="font-size:28px;">${getFileEmoji(f.name)}</span>
+                    <div style="flex:1;">
+                        <div style="font-size:13px; font-weight:600;">${f.name}</div>
+                        <div style="font-size:11px; color:var(--text-dim);">${f.direction === 'sent' ? '📤 Sent to' : '📥 From'}: ${f.recipients} · ${f.sentAt}</div>
+                        ${f.message ? `<div style="font-size:11px; color:var(--text-dim); font-style:italic;">"${f.message}"</div>` : ''}
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">
+                        <span style="font-size:10px; color:${f.direction==='received'?'#34d399':'#a78bfa'}; font-family:var(--font-mono);">${f.direction.toUpperCase()}</span>
+                        <span style="font-size:10px; background:rgba(0,229,255,0.1); color:var(--accent); padding:2px 6px; border-radius:3px;">${f.permission}</span>
+                        ${f.direction === 'received' ? `<button class="btn btn-primary btn-sm" onclick="downloadSimulated('${f.name}')" style="font-size:10px; padding:3px 8px;">⬇ Download</button>` : ''}
+                    </div>
+                </div>`).join('');
+        }
+        document.getElementById('receivedFilesModal').classList.add('active');
+    }
+
+    function downloadSimulated(name) { showToast(`⬇️ Downloading: ${name}`); }
+
+    // ═══ VIDEO CALL SYSTEM ═══
+    let micOn = true, camOn = true;
+
+    function startVideoCall() {
+        openVideoCallModal(null);
+    }
+
+    function startVideoCallForWs(wsId) {
+        openVideoCallModal(wsId);
+    }
+
+    function openVideoCallModal(wsId) {
+        const roomId = 'room_' + Math.random().toString(36).substr(2, 8);
+        const el = document.getElementById('callRoomId');
+        if (el) el.textContent = roomId;
+        micOn = true; camOn = true;
+        updateCallBtns();
+        document.getElementById('videoCallModal').classList.add('active');
+        showToast('📹 Video conference started');
+
+        // Simulate participant joining after 4 sec
+        setTimeout(() => {
+            const grids = document.querySelectorAll('.video-participant');
+            if (grids[0]) {
+                grids[0].innerHTML = `<div style="font-size:36px;">👩‍💼</div><div style="font-size:12px; color:#34d399; margin-top:6px; font-family:var(--font-mono);">Alice (Client)</div><div style="position:absolute; bottom:8px; left:8px; background:rgba(0,229,255,0.2); border-radius:4px; padding:2px 6px; font-size:10px; color:var(--accent); font-family:var(--font-mono);">🎤 ON</div>`;
+                grids[0].style.border = '1px solid #34d399';
+                grids[0].style.position = 'relative';
+            }
+            showNotification('📹 Call', 'Alice (Client) joined the call');
+        }, 4000);
+    }
+
+    function toggleMic() { micOn = !micOn; updateCallBtns(); showToast(micOn ? '🎤 Mic ON' : '🔇 Mic OFF'); }
+    function toggleCam() { camOn = !camOn; updateCallBtns(); showToast(camOn ? '📷 Camera ON' : '📵 Camera OFF'); }
+    function updateCallBtns() {
+        const m = document.getElementById('micBtn'); if (m) m.style.opacity = micOn ? '1' : '0.4';
+        const c = document.getElementById('camBtn'); if (c) c.style.opacity = camOn ? '1' : '0.4';
+    }
+    function shareScreen() { showToast('🖥️ Screen sharing started (demo)'); }
+    function inviteToCall() {
+        const v = document.getElementById('callInviteInput').value.trim();
+        if (!v) return;
+        showToast(`📨 Invite sent to ${v}`);
+        showNotification('📹 Invite Sent', `${v} has been invited to the call`);
+        document.getElementById('callInviteInput').value = '';
+    }
+    function openGroupChatFromCall() { closeModal('videoCallModal'); openGroupChat(); }
+    function endCall() { closeModal('videoCallModal'); showToast('📵 Call ended'); }
+
+    // ═══ GROUP CHAT SYSTEM ═══
+    let chatMessages = JSON.parse(localStorage.getItem('dataviz_chatMessages')) || [];
+    let currentChatWsId = null;
+    let typingTimer = null;
+    const demoSenders = [
+        { name: 'Alice (Client)', color: '#34d399', avatar: '👩‍💼' },
+        { name: 'Bob (Team)', color: '#fb923c', avatar: '👨‍💻' },
+        { name: 'Sara (Team)', color: '#a78bfa', avatar: '👩‍🔬' }
+    ];
+
+    function openGroupChat() { openGroupChatForWs(null); }
+    function openGroupChatForWs(wsId) {
+        currentChatWsId = wsId;
+        const ws = wsId !== null ? workspaces.find(w => w.id === wsId) : null;
+        const el = document.getElementById('chatWorkspaceName');
+        if (el) el.textContent = ws ? ws.name : 'Team & Clients';
+        if (ws && !ws.messages) ws.messages = [];
+        renderChatMessages();
+        document.getElementById('groupChatModal').classList.add('active');
+        setTimeout(() => scrollChatToBottom(), 100);
+        // Simulate a welcome message
+        if ((ws ? ws.messages : chatMessages).length === 0) {
+            setTimeout(() => simulateIncomingMessage('Welcome to the group chat! 👋'), 1000);
+        }
+    }
+
+    function getActiveChatMessages() {
+        if (currentChatWsId !== null) {
+            const ws = workspaces.find(w => w.id === currentChatWsId);
+            return ws ? (ws.messages || []) : chatMessages;
+        }
+        return chatMessages;
+    }
+
+    function saveActiveChatMessages(msgs) {
+        if (currentChatWsId !== null) {
+            const ws = workspaces.find(w => w.id === currentChatWsId);
+            if (ws) { ws.messages = msgs; localStorage.setItem('dataviz_workspaces', JSON.stringify(workspaces)); renderWorkspaces(); }
+        } else {
+            chatMessages = msgs;
+            localStorage.setItem('dataviz_chatMessages', JSON.stringify(chatMessages));
+        }
+    }
+
+    function renderChatMessages() {
+        const container = document.getElementById('chatMessages');
+        if (!container) return;
+        const msgs = getActiveChatMessages();
+        if (msgs.length === 0) {
+            container.innerHTML = '<div style="text-align:center; padding:40px; color:var(--text-dim); font-size:13px;">No messages yet. Say hello! 👋</div>';
+            return;
+        }
+        container.innerHTML = msgs.map(m => {
+            const isMe = m.sender === 'You';
+            return `<div style="display:flex; flex-direction:${isMe?'row-reverse':'row'}; align-items:flex-end; gap:8px; max-width:85%; ${isMe?'align-self:flex-end':'align-self:flex-start'}">
+                <div style="font-size:20px; flex-shrink:0;">${m.avatar || '🧑‍💻'}</div>
+                <div>
+                    ${!isMe ? `<div style="font-size:11px; color:${m.color||'var(--text-dim)'}; margin-bottom:3px; font-family:var(--font-mono);">${m.sender}</div>` : ''}
+                    <div style="background:${isMe?'var(--accent)':'var(--bg-tertiary)'}; color:${isMe?'#000':'var(--text-primary)'}; padding:10px 14px; border-radius:${isMe?'12px 12px 4px 12px':'12px 12px 12px 4px'}; font-size:13px; max-width:100%; word-break:break-word;">
+                        ${m.type === 'file' ? `<div style="display:flex; align-items:center; gap:8px;">${getFileEmoji(m.content)} <span>${m.content}</span> <span style="font-size:10px; opacity:0.7;">${m.fileSize||''}</span></div>` : m.content}
+                    </div>
+                    <div style="font-size:10px; color:var(--text-dim); margin-top:3px; text-align:${isMe?'right':'left'};">${m.time}</div>
+                </div>
+            </div>`;
+        }).join('');
+        scrollChatToBottom();
+    }
+
+    function scrollChatToBottom() {
+        const c = document.getElementById('chatMessages');
+        if (c) c.scrollTop = c.scrollHeight;
+    }
+
+    function handleChatKey(e) {
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(); }
+    }
+
+    function sendChatMessage() {
+        const input = document.getElementById('chatInput');
+        const text = input.value.trim();
+        if (!text) return;
+        const msgs = getActiveChatMessages();
+        msgs.push({ sender: 'You', avatar: '🧑‍💻', content: text, time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), type: 'text' });
+        saveActiveChatMessages(msgs);
+        input.value = '';
+        input.style.height = '38px';
+        renderChatMessages();
+        // Simulate reply
+        setTimeout(() => simulateIncomingMessage(getAutoReply(text)), 1500 + Math.random() * 2000);
+    }
+
+    function sendFileInChat(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const msgs = getActiveChatMessages();
+        msgs.push({ sender: 'You', avatar: '🧑‍💻', content: file.name, fileSize: `${(file.size/1024).toFixed(1)} KB`, time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), type: 'file' });
+        saveActiveChatMessages(msgs);
+        renderChatMessages();
+        showToast(`📎 File sent: ${file.name}`);
+        event.target.value = '';
+    }
+
+    function simulateIncomingMessage(text) {
+        const sender = demoSenders[Math.floor(Math.random() * demoSenders.length)];
+        const msgs = getActiveChatMessages();
+        msgs.push({ sender: sender.name, avatar: sender.avatar, color: sender.color, content: text, time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}), type: 'text' });
+        saveActiveChatMessages(msgs);
+        renderChatMessages();
+        showNotification('💬 ' + sender.name, text);
+    }
+
+    function getAutoReply(msg) {
+        const replies = ['Got it! 👍', 'Thanks for the update!', 'Looking at it now...', 'Can you share the file too?', 'Sounds good, let me check.', 'On it! Will update soon.', 'Great work! 🎉', 'Let me review this with the team.', 'Can we hop on a quick call?'];
+        return replies[Math.floor(Math.random() * replies.length)];
+    }
+
+    function showTyping() {
+        clearTimeout(typingTimer);
+        const ti = document.getElementById('typingIndicator');
+        if (ti) { ti.textContent = 'Bob is typing...'; }
+        typingTimer = setTimeout(() => { if (ti) ti.textContent = ''; }, 2000);
+    }
+
+    function addChatMember() {
+        const name = prompt('Enter member name or email:');
+        if (!name) return;
+        const bar = document.querySelector('#groupChatModal .chat-member')?.parentElement;
+        if (bar) {
+            const chip = document.createElement('div');
+            chip.className = 'chat-member';
+            chip.style.cssText = 'display:flex; align-items:center; gap:6px; padding:4px 10px; background:var(--bg-secondary); border-radius:20px; font-size:12px; white-space:nowrap;';
+            chip.innerHTML = `<div style="width:8px; height:8px; background:#34d399; border-radius:50%;"></div><span style="color:var(--text-dim);">${name}</span>`;
+            bar.insertBefore(chip, bar.lastElementChild);
+        }
+        showToast(`👥 ${name} added to chat`);
+    }
+
+    // ═══ NOTIFICATION SYSTEM ═══
+    let notifCount = 0;
+    function showNotification(title, body) {
+        notifCount++;
+        const notif = document.createElement('div');
+        notif.style.cssText = `position:fixed; bottom:${24 + (notifCount-1)*80}px; right:20px; background:var(--bg-secondary); border:1px solid var(--accent); border-radius:10px; padding:12px 16px; max-width:300px; z-index:99999; box-shadow:0 8px 32px rgba(0,0,0,0.4); animation:slideInNotif 0.3s ease; cursor:pointer;`;
+        notif.innerHTML = `
+            <div style="display:flex; align-items:flex-start; gap:10px;">
+                <div style="flex:1;">
+                    <div style="font-size:13px; font-weight:600; color:var(--accent); font-family:var(--font-mono); margin-bottom:3px;">${title}</div>
+                    <div style="font-size:12px; color:var(--text-dim);">${body}</div>
+                </div>
+                <button onclick="this.parentElement.parentElement.remove(); notifCount=Math.max(0,notifCount-1);" style="background:none; border:none; color:var(--text-dim); cursor:pointer; font-size:14px; padding:0; line-height:1;">✕</button>
+            </div>`;
+        document.body.appendChild(notif);
+        setTimeout(() => { notif.remove(); notifCount = Math.max(0, notifCount-1); }, 6000);
+        notif.onclick = (e) => { if (e.target.tagName !== 'BUTTON') { notif.remove(); notifCount = Math.max(0, notifCount-1); } };
     }
 
     function selectDataSource(source) {
@@ -1804,6 +2349,25 @@
 
         const navItem = document.querySelector(`[data-section="${name}"]`);
         if (navItem) navItem.classList.add('active');
+
+        // Re-render sections on navigation if data is already loaded
+        // This ensures sections show data even if user navigated before upload completed
+        if (globalData) {
+            try {
+                if (name === 'viewdata') {
+                    if (_vdData !== globalData) initViewDataset(globalData);
+                    else vdRenderTable();
+                } else if (name === 'overview')     renderOverview(globalData);
+                else if (name === 'quality')         renderQuality(globalData);
+                else if (name === 'structure')       renderStructure(globalData);
+                else if (name === 'charts')          renderCharts(globalData);
+                else if (name === 'correlation')     renderCorrelation(globalData);
+                else if (name === 'insights')        renderInsights(globalData);
+                else if (name === 'pivot')           renderPivot(globalData);
+                else if (name === 'values')          renderValueCounts(globalData);
+                else if (name === 'predict')         populatePredictModel(globalData);
+            } catch(e) { console.warn('Section re-render error:', e); }
+        }
     }
 
     // ═══════════════════════════════════════════
@@ -2248,16 +2812,20 @@
     // RENDER ALL
     // ═══════════════════════════════════════════
     function renderAll(data) {
-        renderOverview(data);
-        renderQuality(data);
-        renderStructure(data);
-        renderCharts(data);
-        renderCorrelation(data);
-        renderInsights(data);
-        renderPivot(data);
-        renderValueCounts(data);
-        populatePredictModel(data);
-        initViewDataset(data);
+        const safe = (fn, name) => {
+            try { fn(); }
+            catch(e) { console.error('renderAll — ' + name + ' failed:', e); }
+        };
+        safe(() => renderOverview(data),        'renderOverview');
+        safe(() => renderQuality(data),         'renderQuality');
+        safe(() => renderStructure(data),       'renderStructure');
+        safe(() => renderCharts(data),          'renderCharts');
+        safe(() => renderCorrelation(data),     'renderCorrelation');
+        safe(() => renderInsights(data),        'renderInsights');
+        safe(() => renderPivot(data),           'renderPivot');
+        safe(() => renderValueCounts(data),     'renderValueCounts');
+        safe(() => populatePredictModel(data),  'populatePredictModel');
+        safe(() => initViewDataset(data),       'initViewDataset');
     }
 
     // ═══════════════════════════════════════════
@@ -3102,9 +3670,14 @@
         const sel = document.getElementById('vcColSelect');
         sel.innerHTML = Object.keys(data.value_counts).map(c => `<option value="${c}">${c}</option>`).join('');
 
-        sel.addEventListener('change', () => {
-            const col = sel.value;
+        // Remove old listener to prevent duplicates on re-render
+        const newSel = sel.cloneNode(true);
+        sel.parentNode.replaceChild(newSel, sel);
+
+        newSel.addEventListener('change', () => {
+            const col = newSel.value;
             const counts = data.value_counts[col];
+            if (!counts) return;
             const total = Object.values(counts).reduce((a, b) => a + b, 0);
 
             document.getElementById('vcTitle').textContent = `Distribution — ${col}`;
@@ -3121,7 +3694,7 @@
                 });
         });
 
-        if (sel.options.length > 0) sel.dispatchEvent(new Event('change'));
+        if (newSel.options.length > 0) newSel.dispatchEvent(new Event('change'));
     }
 
     // ═══════════════════════════════════════════

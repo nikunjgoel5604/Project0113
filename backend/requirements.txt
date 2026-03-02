@@ -7,3 +7,6 @@ python-multipart
 openpyxl
 gunicorn
 matplotlib
+pymysql
+bcrypt
+pyjwt
