@@ -1,4 +1,49 @@
 // ═══════════════════════════════════════════
+// AUTH GUARD  —  runs before anything else
+// Redirects to login if no valid session
+// ═══════════════════════════════════════════
+(async () => {
+    const token = localStorage.getItem('kore_token');
+    if (!token) { window.location.replace('/'); return; }
+
+    try {
+        const res = await fetch('/auth/verify', {
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+        if (!res.ok) {
+            localStorage.removeItem('kore_token');
+            window.location.replace('/');
+        } else {
+            // Inject user name into sidebar if element exists
+            const data = await res.json();
+            const nameEl = document.getElementById('sidebarUserName');
+            const emailEl = document.getElementById('sidebarUserEmail');
+            if (nameEl)  nameEl.textContent  = data.full_name || 'User';
+            if (emailEl) emailEl.textContent = data.email     || '';
+        }
+    } catch (_) {
+        // Server unreachable — allow page to load, upload will fail gracefully
+    }
+})();
+
+// ═══════════════════════════════════════════
+// LOGOUT
+// ═══════════════════════════════════════════
+async function logout() {
+    const token = localStorage.getItem('kore_token');
+    if (token) {
+        try {
+            await fetch('/auth/logout', {
+                method:  'POST',
+                headers: { 'Authorization': 'Bearer ' + token }
+            });
+        } catch (_) {}
+    }
+    ['kore_token','kore_user_id','kore_name','kore_email'].forEach(k => localStorage.removeItem(k));
+    window.location.replace('/');
+}
+
+// ═══════════════════════════════════════════
 // GLOBAL STATE
 // ═══════════════════════════════════════════
 let globalData = null;
@@ -446,7 +491,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const formData = new FormData();
             formData.append('file', file);
 
-            const response = await fetch('/upload', { method: 'POST', body: formData });
+            const token = localStorage.getItem('kore_token');
+            const response = await fetch('/upload', { method: 'POST', headers: token ? { 'Authorization': 'Bearer ' + token } : {}, body: formData });
             const data = await response.json();
 
             if (!response.ok || data.error) {
