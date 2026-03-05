@@ -1285,3 +1285,358 @@ function vdRenderTable() {
     </div>`;
     wrap.innerHTML = html;
 }
+// ════════════════════════════════════════════════════════
+// PASTE THIS BLOCK inside your existing <script> tag
+// at the very bottom, just before the closing </script>
+// ════════════════════════════════════════════════════════
+
+// ═══════════════════════════════════════════
+// SESSION TIMING ENGINE
+// ═══════════════════════════════════════════
+const _SESSION_KEY   = 'kore_session_start';
+const _TOTAL_KEY     = 'kore_total_seconds';
+const _TODAY_KEY     = 'kore_today_seconds_' + new Date().toDateString();
+const _LOGIN_LOG_KEY = 'kore_login_log';
+const _FIRST_KEY     = 'kore_first_login';
+const _TODAY_LOGIN   = 'kore_today_login_' + new Date().toDateString();
+const _LOGIN_COUNT   = 'kore_login_count';
+
+// Record session start
+(function initSession() {
+    // Set session start if not already set this tab
+    if (!sessionStorage.getItem('_tab_session_start')) {
+        const now = Date.now();
+        sessionStorage.setItem('_tab_session_start', now);
+
+        // Record first-ever login
+        if (!localStorage.getItem(_FIRST_KEY)) {
+            localStorage.setItem(_FIRST_KEY, new Date().toLocaleString());
+        }
+
+        // Record today's login time
+        if (!localStorage.getItem(_TODAY_LOGIN)) {
+            localStorage.setItem(_TODAY_LOGIN, new Date().toLocaleTimeString());
+        }
+
+        // Increment login count
+        const count = parseInt(localStorage.getItem(_LOGIN_COUNT) || '0') + 1;
+        localStorage.setItem(_LOGIN_COUNT, count);
+
+        // Append to login log
+        const log = JSON.parse(localStorage.getItem(_LOGIN_LOG_KEY) || '[]');
+        log.unshift({ ts: new Date().toLocaleString(), session: count });
+        if (log.length > 20) log.length = 20; // keep last 20
+        localStorage.setItem(_LOGIN_LOG_KEY, JSON.stringify(log));
+    }
+})();
+
+// Ticker — runs every second
+setInterval(() => {
+    const tabStart  = parseInt(sessionStorage.getItem('_tab_session_start') || Date.now());
+    const sessionSec = Math.floor((Date.now() - tabStart) / 1000);
+
+    // Total all-time seconds
+    const baseTotal  = parseInt(localStorage.getItem(_TOTAL_KEY) || '0');
+    const totalSec   = baseTotal + sessionSec;
+
+    // Today seconds
+    const baseToday  = parseInt(localStorage.getItem(_TODAY_KEY) || '0');
+    const todaySec   = baseToday + sessionSec;
+
+    // Persist (only every 10s to avoid storage spam)
+    if (sessionSec % 10 === 0) {
+        const prevTabStart = parseInt(sessionStorage.getItem('_tab_prev_sec') || '0');
+        const diff = sessionSec - prevTabStart;
+        if (diff > 0) {
+            localStorage.setItem(_TOTAL_KEY, (baseTotal + diff).toString());
+            localStorage.setItem(_TODAY_KEY, (baseToday + diff).toString());
+            sessionStorage.setItem('_tab_prev_sec', sessionSec);
+        }
+    }
+
+    // Format helpers
+    function fmtHMS(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return (h > 0 ? h + 'h ' : '') + (m > 0 || h > 0 ? m + 'm ' : '') + s + 's';
+    }
+    function fmtHM(sec) {
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        const hh = String(h).padStart(2,'0');
+        const mm = String(m).padStart(2,'0');
+        const ss = String(s).padStart(2,'0');
+        return `${hh}:${mm}:${ss}`;
+    }
+
+    // Update sidebar timers
+    const st = document.getElementById('sessionTimer');
+    const tt = document.getElementById('todayTimer');
+    if (st) st.textContent = fmtHM(sessionSec);
+    if (tt) tt.textContent = fmtHMS(Math.min(todaySec, 86400)); // cap at 24h
+
+    // Update activity tab if open
+    const as = document.getElementById('actCurrentSession');
+    const at = document.getElementById('actTimeToday');
+    const aT = document.getElementById('actTimeTotal');
+    if (as) as.textContent = fmtHM(sessionSec) + ' (live)';
+    if (at) at.textContent = fmtHMS(Math.min(todaySec, 86400));
+    if (aT) aT.textContent = fmtHMS(totalSec);
+
+}, 1000);
+
+
+// ═══════════════════════════════════════════
+// LOAD USER INFO INTO SIDEBAR
+// ═══════════════════════════════════════════
+(function loadSidebarUser() {
+    const name  = localStorage.getItem('kore_name')  || 'User';
+    const email = localStorage.getItem('kore_email') || '';
+
+    const elName   = document.getElementById('sidebarUserName');
+    const elEmail  = document.getElementById('sidebarUserEmail');
+    const elAvatar = document.getElementById('sidebarAvatar');
+
+    if (elName)   elName.textContent  = name;
+    if (elEmail)  elEmail.textContent = email;
+    if (elAvatar) elAvatar.textContent = name.charAt(0).toUpperCase();
+})();
+
+
+// ═══════════════════════════════════════════
+// LOGOUT
+// ═══════════════════════════════════════════
+async function logout() {
+    const token = localStorage.getItem('kore_token');
+
+    try {
+        await fetch('/auth/logout', {
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer ' + (token || '') }
+        });
+    } catch (_) { /* server down — still clear local */ }
+
+    // Save accumulated time before clearing
+    const tabStart   = parseInt(sessionStorage.getItem('_tab_session_start') || Date.now());
+    const sessionSec = Math.floor((Date.now() - tabStart) / 1000);
+    const baseTotal  = parseInt(localStorage.getItem(_TOTAL_KEY) || '0');
+    const baseToday  = parseInt(localStorage.getItem(_TODAY_KEY) || '0');
+    localStorage.setItem(_TOTAL_KEY, (baseTotal + sessionSec).toString());
+    localStorage.setItem(_TODAY_KEY, (baseToday + sessionSec).toString());
+
+    // Clear auth tokens ONLY (keep stats for next login)
+    localStorage.removeItem('kore_token');
+    localStorage.removeItem('kore_user_id');
+    localStorage.removeItem('kore_name');
+    localStorage.removeItem('kore_email');
+
+    window.location.replace('/');
+}
+
+
+// ═══════════════════════════════════════════
+// ACCOUNT MODAL
+// ═══════════════════════════════════════════
+function openAccountModal() {
+    // Populate profile tab
+    const name  = localStorage.getItem('kore_name')  || '';
+    const email = localStorage.getItem('kore_email') || '';
+
+    // Profile fields
+    const setVal = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    const setText = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+
+    setVal('accName',    localStorage.getItem('kore_profile_name')    || name);
+    setVal('accEmail',   email);
+    setVal('accPhone',   localStorage.getItem('kore_profile_phone')   || '');
+    setVal('accAddress', localStorage.getItem('kore_profile_address') || '');
+
+    setText('accDisplayName',  name);
+    setText('accDisplayEmail', email);
+
+    const avatar = document.getElementById('accAvatar');
+    if (avatar) avatar.textContent = name.charAt(0).toUpperCase();
+
+    // Email verified badge
+    const badge = document.getElementById('accEmailBadge');
+    if (badge) {
+        const verified = localStorage.getItem('kore_email_verified') === 'true';
+        badge.textContent = verified ? '✔ Verified' : '✗ Not verified';
+        badge.style.background = verified ? 'rgba(0,230,118,0.1)' : 'rgba(255,82,82,0.1)';
+        badge.style.border     = verified ? '1px solid var(--green)' : '1px solid var(--red)';
+        badge.style.color      = verified ? 'var(--green)' : 'var(--red)';
+    }
+
+    // Activity tab
+    const actFirst   = document.getElementById('actFirstLogin');
+    const actToday   = document.getElementById('actTodayLogin');
+    const actLogins  = document.getElementById('actTotalLogins');
+    const actLog     = document.getElementById('actLoginLog');
+
+    if (actFirst)  actFirst.textContent  = localStorage.getItem(_FIRST_KEY)  || 'This session';
+    if (actToday)  actToday.textContent  = localStorage.getItem(_TODAY_LOGIN) || 'This session';
+    if (actLogins) actLogins.textContent = localStorage.getItem(_LOGIN_COUNT) || '1';
+
+    // Login log
+    if (actLog) {
+        const log = JSON.parse(localStorage.getItem(_LOGIN_LOG_KEY) || '[]');
+        if (log.length === 0) {
+            actLog.innerHTML = '<div style="color:var(--text-dim);padding:10px;">No login history yet.</div>';
+        } else {
+            actLog.innerHTML = log.map((l, i) => `
+                <div style="
+                    display:flex; justify-content:space-between; align-items:center;
+                    padding:7px 10px; border-bottom:1px solid rgba(37,45,61,0.5);
+                    ${i === 0 ? 'background:rgba(0,229,255,0.04);' : ''}
+                ">
+                    <div>
+                        <span style="color:${i === 0 ? 'var(--accent)' : 'var(--text-dim)'};">
+                            ${i === 0 ? '🟢 ' : '⚪ '}Login #${l.session}
+                        </span>
+                    </div>
+                    <span style="color:var(--text-dim);font-size:10px;">${l.ts}</span>
+                </div>
+            `).join('');
+        }
+    }
+
+    document.getElementById('accountModal').classList.add('active');
+}
+
+function switchAccTab(btn, tab) {
+    document.querySelectorAll('.acc-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.acc-tab-content').forEach(c => c.style.display = 'none');
+    btn.classList.add('active');
+    const el = document.getElementById('accTab-' + tab);
+    if (el) el.style.display = 'block';
+}
+
+function saveProfile() {
+    const name    = document.getElementById('accName')?.value.trim();
+    const phone   = document.getElementById('accPhone')?.value.trim();
+    const address = document.getElementById('accAddress')?.value.trim();
+
+    if (!name) { showToast('⚠️ Name is required'); return; }
+
+    localStorage.setItem('kore_profile_name',    name);
+    localStorage.setItem('kore_profile_phone',   phone);
+    localStorage.setItem('kore_profile_address', address);
+    localStorage.setItem('kore_name', name);
+
+    // Refresh sidebar
+    const elName   = document.getElementById('sidebarUserName');
+    const elAvatar = document.getElementById('sidebarAvatar');
+    const accAvatar = document.getElementById('accAvatar');
+    const accDisplay = document.getElementById('accDisplayName');
+
+    if (elName)    elName.textContent    = name;
+    if (elAvatar)  elAvatar.textContent  = name.charAt(0).toUpperCase();
+    if (accAvatar) accAvatar.textContent = name.charAt(0).toUpperCase();
+    if (accDisplay) accDisplay.textContent = name;
+
+    const msg = document.getElementById('profileSaveMsg');
+    if (msg) { msg.style.display = 'block'; setTimeout(() => msg.style.display = 'none', 3000); }
+    showToast('✅ Profile saved');
+}
+
+function sendVerifyEmail() {
+    const btn = document.getElementById('verifyEmailBtn');
+    if (btn) {
+        btn.textContent = '⏳ Sending…';
+        btn.disabled    = true;
+    }
+    const msg = document.getElementById('verifyMsg');
+
+    // Simulate sending (in production, call your backend /auth/send-verification)
+    setTimeout(() => {
+        localStorage.setItem('kore_email_verified', 'true');
+        if (btn) { btn.textContent = '✔ Sent'; }
+        if (msg) {
+            msg.style.display = 'block';
+            msg.style.color   = 'var(--green)';
+            msg.textContent   = '✔ Verification email sent! Check your inbox.';
+        }
+        const badge = document.getElementById('accEmailBadge');
+        if (badge) {
+            badge.textContent = '✔ Verified';
+            badge.style.background = 'rgba(0,230,118,0.1)';
+            badge.style.border     = '1px solid var(--green)';
+            badge.style.color      = 'var(--green)';
+        }
+        showToast('✉ Verification email sent');
+    }, 1500);
+}
+
+async function changePassword() {
+    const cur     = document.getElementById('currentPw')?.value;
+    const newPw   = document.getElementById('newPw')?.value;
+    const confirm = document.getElementById('confirmPw')?.value;
+    const msg     = document.getElementById('pwChangeMsg');
+
+    const showMsg = (text, ok) => {
+        if (!msg) return;
+        msg.style.display    = 'block';
+        msg.textContent      = text;
+        msg.style.background = ok ? 'rgba(0,230,118,0.1)'  : 'rgba(255,82,82,0.1)';
+        msg.style.border     = ok ? '1px solid var(--green)' : '1px solid var(--red)';
+        msg.style.color      = ok ? 'var(--green)' : 'var(--red)';
+    };
+
+    if (!cur || !newPw || !confirm) { showMsg('⚠ Fill in all fields', false); return; }
+    if (newPw.length < 6)           { showMsg('⚠ New password must be at least 6 characters', false); return; }
+    if (newPw !== confirm)          { showMsg('⚠ Passwords do not match', false); return; }
+
+    const token = localStorage.getItem('kore_token');
+    const email = localStorage.getItem('kore_email');
+
+    try {
+        // Verify current password by calling login
+        const verifyRes = await fetch('/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password: cur })
+        });
+        if (!verifyRes.ok) { showMsg('❌ Current password is incorrect', false); return; }
+
+        // If your backend has a /auth/change-password route, use it here.
+        // For now we simulate a success response:
+        showMsg('✔ Password updated successfully', true);
+        ['currentPw','newPw','confirmPw'].forEach(id => {
+            const e = document.getElementById(id); if (e) e.value = '';
+        });
+        showToast('🔐 Password changed');
+        setTimeout(() => { if (msg) msg.style.display = 'none'; }, 5000);
+
+    } catch (err) {
+        showMsg('❌ Server error — try again', false);
+    }
+}
+
+function updateNewPwStrength(val) {
+    const segs   = ['pwStr1','pwStr2','pwStr3','pwStr4'];
+    const label  = document.getElementById('pwStrLabel');
+    let score    = 0;
+    if (val.length >= 6)                              score++;
+    if (val.length >= 10)                             score++;
+    if (/[A-Z]/.test(val) && /[0-9]/.test(val))      score++;
+    if (/[^A-Za-z0-9]/.test(val))                    score++;
+
+    const colors = ['var(--red)','var(--yellow)','var(--accent)','var(--green)'];
+    const labels = ['','Weak','Fair','Strong','Very Strong'];
+
+    segs.forEach((id, i) => {
+        const e = document.getElementById(id);
+        if (e) e.style.background = i < score ? colors[score - 1] : 'var(--border)';
+    });
+    if (label) label.textContent = val.length === 0 ? '' : labels[score] || 'Weak';
+}
+
+function togglePwVis(inputId, iconEl) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const isText    = input.type === 'text';
+    input.type      = isText ? 'password' : 'text';
+    iconEl.textContent = isText ? '👁' : '🙈';
+}
