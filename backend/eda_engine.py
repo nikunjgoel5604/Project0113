@@ -1,5 +1,5 @@
 # =========================================================
-# eda_engine.py  —  Industry-Level EDA Pipeline  v4.2
+# eda_engine.py  —  Industry-Level EDA Pipeline  v4.3
 # =========================================================
 #
 # What this file does (end-to-end pipeline):
@@ -476,7 +476,12 @@ def detect_frequency(date_series):
     if len(date_series) < 3:
         return None
 
-    diffs            = date_series.diff().dropna()
+    diffs = date_series.diff().dropna()
+
+    # FIX 6: Guard against empty diffs to prevent IndexError
+    if len(diffs) == 0:
+        return None
+
     most_common_diff = diffs.value_counts().index[0]
     days             = most_common_diff.days
 
@@ -630,11 +635,11 @@ def try_parse_dates(df):
                     "Date column detected: '%s'  format: %s", col, fmt
                 )
         except Exception:
-            # Fallback — let pandas infer the format automatically
+            # FIX 2: Removed deprecated infer_datetime_format=True parameter
+            # (removed in pandas 2.2). Now uses plain pd.to_datetime()
+            # which auto-infers format by default in pandas 2.x.
             try:
-                parsed = pd.to_datetime(
-                    df[col], infer_datetime_format=True, errors="coerce"
-                )
+                parsed = pd.to_datetime(df[col], errors="coerce")
                 if parsed.notna().sum() > len(df) * 0.6:
                     df[col]              = parsed
                     detected_dates.append(col)
@@ -849,6 +854,10 @@ def handle_numerical_missing(df, threshold=MISSING_THRESHOLD):
     numeric_cols = df.select_dtypes(include=np.number).columns.tolist()
 
     for col in numeric_cols:
+        # IMPROVEMENT 5: Skip auto-generated indicator columns
+        if col.endswith("_was_missing"):
+            continue
+
         missing_ratio = df[col].isna().mean()
 
         if missing_ratio == 0:
@@ -945,6 +954,10 @@ def handle_categorical_missing(df, threshold=MISSING_THRESHOLD):
     cat_cols = df.select_dtypes(include="object").columns.tolist()
 
     for col in cat_cols:
+        # IMPROVEMENT 5: Skip auto-generated indicator columns
+        if col.endswith("_was_missing"):
+            continue
+
         # Step 1: Strip whitespace
         df[col] = df[col].where(
             df[col].isnull(),
@@ -1006,19 +1019,27 @@ def handle_categorical_missing(df, threshold=MISSING_THRESHOLD):
     return df, categorical_report
 
 
-def handle_missing_values(df):
+def handle_missing_values(df, already_standardized=False):
     """
     Master missing-value pipeline — called by perform_eda().
 
     Full pipeline order  (matches industry best practice)
     ------------------------------------------------------
     Step 0 : Standardise fake-missing values  ("NA", "", "-" → NaN)
+             Skipped if already_standardized=True to avoid double-pass.
     Step 1 : Drop 100 %-empty columns
     Step 2 : Drop columns with > 50 % missing
     Step 3 : Numerical missing handler  (threshold-aware + skewness)
     Step 4 : Categorical missing handler (threshold-aware + mode/Unknown)
     Step 5 : Final NaN sweep  (safety net — catches edge cases)
     Step 6 : Time-series guard  (ffill → bfill on date-ordered data)
+
+    Parameters
+    ----------
+    df                   — DataFrame to clean
+    already_standardized — set True when perform_eda() has already
+                           called standardize_missing_values() to
+                           FIX 4: avoid a redundant second pass.
 
     Returns
     -------
@@ -1042,8 +1063,11 @@ def handle_missing_values(df):
     """
     # ----------------------------------------------------------
     # Step 0 — Standardise fake-missing values
+    # FIX 4: Guard against double-standardisation when perform_eda()
+    #         has already called standardize_missing_values() at Step 3.
     # ----------------------------------------------------------
-    df = standardize_missing_values(df)
+    if not already_standardized:
+        df = standardize_missing_values(df)
 
     # ----------------------------------------------------------
     # Take BEFORE snapshot AFTER standardising (captures true NaN)
@@ -1055,8 +1079,11 @@ def handle_missing_values(df):
 
     # ----------------------------------------------------------
     # Step 1 — Drop 100 %-empty columns
+    # FIX 5: perform_eda() already called drop_fully_empty_columns()
+    #         so this internal call uses the result but does NOT
+    #         overwrite the dropped_empty_cols returned to perform_eda().
     # ----------------------------------------------------------
-    df, dropped_empty = drop_fully_empty_columns(df)
+    df, _dropped_empty_internal = drop_fully_empty_columns(df)
 
     # ----------------------------------------------------------
     # Step 2 — Drop columns with > 50 % missing values
@@ -1078,6 +1105,9 @@ def handle_missing_values(df):
     # Step 3 — Auto-cast object columns that are actually numeric
     # ----------------------------------------------------------
     for col in df.select_dtypes(include="object").columns:
+        # IMPROVEMENT 5: Skip indicator columns
+        if col.endswith("_was_missing"):
+            continue
         converted = pd.to_numeric(df[col], errors="coerce")
         if converted.notna().sum() > len(df) * 0.7:
             df[col] = converted
@@ -1097,9 +1127,13 @@ def handle_missing_values(df):
     # Step 6 — Final NaN sweep  (safety net)
     # ----------------------------------------------------------
     for col in df.select_dtypes(include=np.number).columns:
+        if col.endswith("_was_missing"):
+            continue
         if df[col].isnull().any():
             df[col] = df[col].fillna(df[col].median())
     for col in df.select_dtypes(include="object").columns:
+        if col.endswith("_was_missing"):
+            continue
         if df[col].isnull().any():
             mode_vals = df[col].mode()
             if len(mode_vals) > 0:
@@ -1185,12 +1219,14 @@ def statistical_summary(df, numeric_cols):
     Compute extended descriptive statistics per numeric column.
 
     Returns everything df.describe() gives PLUS:
-        variance  — measure of spread  (std²)
-        range     — max - min
-        skewness  — symmetry of the distribution
-        kurtosis  — tail heaviness relative to a normal distribution
-        cv        — coefficient of variation = (std / |mean|) × 100
-                    (None when mean == 0, to avoid division-by-zero)
+        variance      — measure of spread  (std²)
+        range         — max - min
+        skewness      — symmetry of the distribution
+        kurtosis      — tail heaviness relative to a normal distribution
+        cv            — coefficient of variation = (std / |mean|) × 100
+                        (None when mean == 0, to avoid division-by-zero)
+        missing_count — number of NaN values in this column
+        non_null_count — number of valid (non-NaN) values
 
     Equivalent to running df.describe() + df.skew() + df.kurtosis()
     in one pass.
@@ -1198,7 +1234,8 @@ def statistical_summary(df, numeric_cols):
     Returns
     -------
     dict — {column: {mean, median, std, variance, min, max,
-                      range, 25%, 75%, skewness, kurtosis, cv}}
+                      range, 25%, 75%, skewness, kurtosis, cv,
+                      missing_count, non_null_count}}
     """
     if not numeric_cols:
         return {}
@@ -1206,6 +1243,9 @@ def statistical_summary(df, numeric_cols):
     summary = {}
 
     for col in numeric_cols:
+        # IMPROVEMENT 5: Skip indicator columns from stats summary
+        if col.endswith("_was_missing"):
+            continue
         try:
             s        = df[col]
             mean_val = float(s.mean())
@@ -1213,23 +1253,30 @@ def statistical_summary(df, numeric_cols):
             min_val  = float(s.min())
             max_val  = float(s.max())
 
+            # IMPROVEMENT 3: Added missing_count and non_null_count
+            missing_count  = int(s.isnull().sum())
+            non_null_count = int(s.notna().sum())
+
             summary[col] = {
-                "mean"    : round(mean_val,                  4),
-                "median"  : round(float(s.median()),         4),
-                "std"     : round(std_val,                   4),
-                "variance": round(float(s.var()),            4),
-                "min"     : round(min_val,                   4),
-                "max"     : round(max_val,                   4),
-                "range"   : round(max_val - min_val,         4),
-                "25%"     : round(float(s.quantile(0.25)),   4),
-                "75%"     : round(float(s.quantile(0.75)),   4),
-                "skewness": round(float(s.skew()),           4),
-                "kurtosis": round(float(s.kurtosis()),       4),
+                "mean"          : round(mean_val,                  4),
+                "median"        : round(float(s.median()),         4),
+                "std"           : round(std_val,                   4),
+                "variance"      : round(float(s.var()),            4),
+                "min"           : round(min_val,                   4),
+                "max"           : round(max_val,                   4),
+                "range"         : round(max_val - min_val,         4),
+                "25%"           : round(float(s.quantile(0.25)),   4),
+                "75%"           : round(float(s.quantile(0.75)),   4),
+                "skewness"      : round(float(s.skew()),           4),
+                "kurtosis"      : round(float(s.kurtosis()),       4),
                 # CV is expressed as a percentage
-                "cv"      : (
+                "cv"            : (
                     round(abs(std_val / mean_val) * 100, 2)
                     if mean_val != 0 else None
                 ),
+                # IMPROVEMENT 3: New fields for frontend cross-reference
+                "missing_count" : missing_count,
+                "non_null_count": non_null_count,
             }
         except Exception as exc:
             logger.warning("Stats failed for '%s': %s", col, exc)
@@ -1255,11 +1302,15 @@ def detect_anomalies(df, numeric_cols):
     Returns
     -------
     dict — {column: {anomalous_count, anomalous_pct,
-                      mean, std, threshold}}
+                      mean, std, threshold,
+                      sample_indices (up to 5 row indices)}}
     """
     anomalies = {}
 
     for col in numeric_cols:
+        # IMPROVEMENT 5: Skip indicator columns
+        if col.endswith("_was_missing"):
+            continue
         try:
             series = df[col].dropna()
             if len(series) < 3:
@@ -1275,14 +1326,20 @@ def detect_anomalies(df, numeric_cols):
             anomalous_count = int((z_scores > 3).sum())
 
             if anomalous_count > 0:
+                # IMPROVEMENT 4: Include up to 5 sample row indices
+                #                 so frontend can highlight them in View Dataset
+                sample_idx = z_scores[z_scores > 3].index.tolist()[:5]
+                sample_idx = [int(i) for i in sample_idx]
+
                 anomalies[col] = {
-                    "anomalous_count": anomalous_count,
-                    "anomalous_pct"  : round(
+                    "anomalous_count" : anomalous_count,
+                    "anomalous_pct"   : round(
                         (anomalous_count / len(series)) * 100, 2
                     ),
-                    "mean"      : round(float(mean), 4),
-                    "std"       : round(float(std),  4),
-                    "threshold" : 3,
+                    "mean"            : round(float(mean), 4),
+                    "std"             : round(float(std),  4),
+                    "threshold"       : 3,
+                    "sample_indices"  : sample_idx,
                 }
         except Exception as exc:
             logger.warning(
@@ -1340,6 +1397,8 @@ def calculate_data_quality_score(df, missing_handling_report, duplicates):
 
     # Constant-column penalty (-5 each)
     for col in df.columns:
+        if col.endswith("_was_missing"):
+            continue
         if df[col].nunique() == 1:
             score -= 5
 
@@ -1350,12 +1409,6 @@ def calculate_data_quality_score(df, missing_handling_report, duplicates):
 # 16  SKLEARN PREPROCESSING PIPELINE BUILDER
 # =========================================================
 def build_preprocessing_pipeline(df, target_column):
-    if not SKLEARN_AVAILABLE:
-        raise ImportError(
-            "scikit-learn is required for build_preprocessing_pipeline(). "
-            "Install it with: pip install scikit-learn"
-        )
-
     """
     Build a production-ready sklearn preprocessing pipeline and
     split the data 80 / 20 into train / test sets.
@@ -1392,7 +1445,21 @@ def build_preprocessing_pipeline(df, target_column):
     -------
     preprocessor                    — ColumnTransformer (not yet fitted)
     X_train, X_test, y_train, y_test
+
+    Raises
+    ------
+    ImportError — if scikit-learn is not installed
     """
+    # FIX 1: Moved the ImportError guard AFTER the docstring so the
+    #         docstring is the first statement in the function body.
+    #         Previously the guard was before the docstring, making
+    #         the docstring invisible to help() and IDEs.
+    if not SKLEARN_AVAILABLE:
+        raise ImportError(
+            "scikit-learn is required for build_preprocessing_pipeline(). "
+            "Install it with: pip install scikit-learn"
+        )
+
     X = df.drop(columns=[target_column])
     y = df[target_column]
 
@@ -1448,6 +1515,9 @@ def compute_boxplot_data(df, numeric_cols):
     boxplots = {}
 
     for col in numeric_cols:
+        # IMPROVEMENT 5: Skip indicator columns
+        if col.endswith("_was_missing"):
+            continue
         try:
             series = df[col].dropna()
             if len(series) < 4:
@@ -1689,6 +1759,7 @@ def generate_insights(
     date_format_map,
     anomalies     = None,
     quality_score = None,
+    correlation   = None,
 ):
     """
     Generate a human-readable list of insight strings from the
@@ -1706,6 +1777,11 @@ def generate_insights(
     - Heavily skewed numeric columns  (|skew| > 1.5)
     - High-cardinality categorical columns  (likely ID columns)
     - Constant columns  (zero information content)
+    - Strongest correlation pair  (IMPROVEMENT 2)
+
+    Parameters
+    ----------
+    correlation — Pearson correlation dict  (optional, new in v4.3)
 
     Returns
     -------
@@ -1713,7 +1789,8 @@ def generate_insights(
     """
     insights   = []
     rows, cols = df.shape
-    anomalies  = anomalies or {}
+    anomalies  = anomalies  or {}
+    correlation = correlation or {}
 
     # Dataset shape
     insights.append(f"Dataset: {rows:,} rows × {cols} columns")
@@ -1808,6 +1885,8 @@ def generate_insights(
 
     # Skewness check  (|skew| > 1.5 = heavily skewed)
     for col in numeric_cols:
+        if col.endswith("_was_missing"):
+            continue
         try:
             skew = float(df[col].skew())
             if abs(skew) > 1.5:
@@ -1821,6 +1900,8 @@ def generate_insights(
 
     # High-cardinality categorical  (likely ID columns)
     for col in categorical_cols:
+        if col.endswith("_was_missing"):
+            continue
         n_unique = df[col].nunique()
         if n_unique > rows * 0.8 and rows > 0:
             insights.append(
@@ -1830,10 +1911,38 @@ def generate_insights(
 
     # Constant columns  (zero information)
     for col in df.columns:
+        if col.endswith("_was_missing"):
+            continue
         if df[col].nunique() == 1:
             insights.append(
                 f"'{col}' has only 1 unique value — adds no information"
             )
+
+    # IMPROVEMENT 2: Strongest correlation pair insight
+    best_corr_val  = 0.0
+    best_corr_pair = None
+    seen_pairs     = set()
+    for c1 in numeric_cols:
+        if c1.endswith("_was_missing"):
+            continue
+        for c2 in numeric_cols:
+            if c2.endswith("_was_missing") or c1 == c2:
+                continue
+            key = tuple(sorted([c1, c2]))
+            if key in seen_pairs:
+                continue
+            seen_pairs.add(key)
+            val = abs(float(correlation.get(c1, {}).get(c2, 0) or 0))
+            if val > best_corr_val:
+                best_corr_val  = val
+                best_corr_pair = (c1, c2, float(correlation.get(c1, {}).get(c2, 0) or 0))
+
+    if best_corr_pair and best_corr_val >= 0.3:
+        c1, c2, raw = best_corr_pair
+        direction   = "positive" if raw > 0 else "negative"
+        insights.append(
+            f"Strongest correlation: '{c1}' ↔ '{c2}' = {raw:.2f} ({direction})"
+        )
 
     return insights
 
@@ -2008,28 +2117,33 @@ def perform_eda(df):
     --------------
      1.  Capture df.info() string for the Structure panel
      2.  Capture nunique() counts before any cleaning
-     3.  Detect & auto-parse datetime columns
-     4.  Handle missing values  (skewness-aware + drop rules)
-     5.  Classify column types  (post-cleaning)
-     6.  Extended statistical summary
-     7.  IQR outlier detection
-     8.  Value counts for categorical columns  (top 50)
-     9.  Histogram data for numeric columns    (20 bins)
-    10.  Pearson correlation matrix
-    11.  Count duplicate rows
-    12.  Build 10-row dataset preview  (legacy — small panels)
-    13.  Boxplot whisker / IQR / outlier data
-    14.  Scatter data for top-4 correlated pairs
-    15.  Data quality score  (0 – 100)
-    16.  Z-score anomaly detection
-    17.  Smart auto-insights generation
-    18.  Full dataset slices  (head/tail/missing at 25/50/75/100%)
+     3.  Standardise fake-missing values  ("", "NA", "-" → NaN)
+     4.  Drop 100 %-empty columns
+     5.  Detect & auto-parse datetime columns
+     6.  Fill missing date sequence gaps  (daily/monthly/yearly)
+     7.  Handle all missing values  (full industry pipeline)
+         Passes already_standardized=True to avoid double-pass.
+     8.  Classify column types  (post-cleaning)
+     9.  Extended statistical summary
+    10.  IQR outlier detection
+    11.  Value counts for categorical columns  (top 50)
+    12.  Histogram data for numeric columns    (20 bins)
+    13.  Pearson correlation matrix
+    14.  Count duplicate rows
+    15.  Build 10-row dataset preview  (legacy — small panels)
+    16.  Boxplot whisker / IQR / outlier data
+    17.  Scatter data for top-4 correlated pairs
+    18.  Data quality score  (0 – 100)
+    19.  Z-score anomaly detection
+    20.  Smart auto-insights generation
+    21.  Full dataset slices  (head/tail/missing at 25/50/75/100%)
          Mirrors:
            with pd.option_context(
                'display.max_rows',    None,
                'display.max_columns', None,
                'display.max_colwidth', None,
            ): display(df)
+    22.  Rich missing-value analysis  (3-panel: before/handling/after)
 
     Returns
     -------
@@ -2054,9 +2168,14 @@ def perform_eda(df):
     # Step 3 — Standardise fake-missing values first
     #          Converts "", "NA", "N/A", "null", "-", "?" → np.nan
     #          Must run BEFORE date parsing or imputation
+    #          FIX 4: We pass already_standardized=True to handle_missing_values()
+    #          below so it does NOT call standardize_missing_values() a second time.
     df = standardize_missing_values(df)
 
     # Step 4 — Drop 100 %-empty columns (zero information, keep rest)
+    #          FIX 5: Store the dropped_empty_cols here for the result dict.
+    #                 handle_missing_values() will call drop_fully_empty_columns()
+    #                 again internally but the result from THAT call is discarded.
     df, dropped_empty_cols = drop_fully_empty_columns(df)
 
     # Step 5 — Detect and convert datetime columns
@@ -2078,7 +2197,10 @@ def perform_eda(df):
     #          Categorical: threshold-aware → mode / "Unknown"
     #          Adds _was_missing indicator columns
     #          Final NaN sweep + time-series ffill/bfill guard
-    df, handling_report, before_snapshot = handle_missing_values(df)
+    #          FIX 4: already_standardized=True prevents double standardisation
+    df, handling_report, before_snapshot = handle_missing_values(
+        df, already_standardized=True
+    )
 
     # Step 8 — Classify column types after cleaning
     #          Equivalent to:  df.select_dtypes(...)
@@ -2086,18 +2208,22 @@ def perform_eda(df):
     categorical_cols = df.select_dtypes(include="object").columns.tolist()
     datetime_cols    = df.select_dtypes(include="datetime").columns.tolist()
 
+    # Filter out _was_missing indicator columns from user-facing lists
+    numeric_cols_clean     = [c for c in numeric_cols     if not c.endswith("_was_missing")]
+    categorical_cols_clean = [c for c in categorical_cols if not c.endswith("_was_missing")]
+
     # Step 9 — Extended statistical summary
     #          Equivalent to:  df.describe() + skew + kurtosis + CV
     stats = statistical_summary(df, numeric_cols)
 
     # Step 10 — IQR outlier detection
     #           Same boundaries as:  sns.boxplot(x=df['col'])
-    outlier_report = detect_outliers(df, numeric_cols)
+    outlier_report = detect_outliers(df, numeric_cols_clean)
 
     # Step 11 — Top-50 value counts per categorical column
     #           Equivalent to:  df['col'].value_counts()
     value_counts = {}
-    for col in categorical_cols:
+    for col in categorical_cols_clean:
         try:
             value_counts[col] = (
                 df[col].astype(str).value_counts().head(50).to_dict()
@@ -2108,7 +2234,7 @@ def perform_eda(df):
     # Step 12 — Histogram data (20 bins per numeric column)
     #           Equivalent to:  plt.hist(df['col'])  /  df.hist()
     histograms = {}
-    for col in numeric_cols:
+    for col in numeric_cols_clean:
         values = df[col].dropna()
         if len(values) > 0:
             counts, bins = np.histogram(values, bins=20)
@@ -2120,7 +2246,7 @@ def perform_eda(df):
     # Step 13 — Pearson correlation matrix
     #           Equivalent to:  df.corr() / sns.heatmap(df.corr(), annot=True)
     correlation = {}
-    numeric_df  = df.select_dtypes(include=np.number)
+    numeric_df  = df[numeric_cols_clean].select_dtypes(include=np.number)
     if len(numeric_df.columns) >= 2:
         correlation = numeric_df.corr().fillna(0).to_dict()
 
@@ -2134,12 +2260,12 @@ def perform_eda(df):
 
     # Step 16 — Boxplot whisker / box / outlier coordinates
     #           Equivalent to:  sns.boxplot(x=df['col'])
-    boxplots = compute_boxplot_data(df, numeric_cols)
+    boxplots = compute_boxplot_data(df, numeric_cols_clean)
 
     # Step 17 — Scatter data for top-4 most correlated pairs
     #           Equivalent to:  sns.scatterplot(x='A', y='B', data=df)
     scatter_pairs = compute_scatter_pairs(
-        df, numeric_cols, correlation, top_n=4
+        df, numeric_cols_clean, correlation, top_n=4
     )
 
     # Step 18 — Overall data quality score (0–100)
@@ -2148,14 +2274,16 @@ def perform_eda(df):
     )
 
     # Step 19 — Z-score anomaly detection  (|Z| > 3)
-    anomalies = detect_anomalies(df, numeric_cols)
+    anomalies = detect_anomalies(df, numeric_cols_clean)
 
     # Step 20 — Smart auto-insights
+    #           IMPROVEMENT 2: Pass correlation dict so strongest pair is reported
     insights = generate_insights(
-        df, numeric_cols, categorical_cols, datetime_cols,
+        df, numeric_cols_clean, categorical_cols_clean, datetime_cols,
         handling_report, outlier_report, duplicates, date_format_map,
-        anomalies     = anomalies,
-        quality_score = quality_score,
+        anomalies    = anomalies,
+        quality_score= quality_score,
+        correlation  = correlation,
     )
 
     # Step 21 — Full dataset slices for the "View Dataset" panel
@@ -2184,8 +2312,8 @@ def perform_eda(df):
         "overview": {
             "rows"               : rows,
             "columns"            : columns,
-            "numeric_columns"    : numeric_cols,
-            "categorical_columns": categorical_cols,
+            "numeric_columns"    : numeric_cols_clean,
+            "categorical_columns": categorical_cols_clean,
             "datetime_columns"   : datetime_cols,
             "date_formats"       : date_format_map,
         },

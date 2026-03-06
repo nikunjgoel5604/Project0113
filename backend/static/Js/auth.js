@@ -40,12 +40,15 @@ function showAuthSuccess(msg) {
     if (!el) return;
     el.textContent = msg;
     el.style.display = 'block';
+    // FIX 2: Added timeout to hide success message in case redirect fails
+    setTimeout(() => { el.style.display = 'none'; }, 5000);
 }
 
 function setLoading(btn, textEl, loading) {
     btn.disabled = loading;
     textEl.innerHTML = loading
-        ? '<span class="auth-spinner"></span>'
+        // FIX 1: Changed 'auth-spinner' to 'spinner' to match the CSS class defined in index.html
+        ? '<span class="spinner"></span>'
         : textEl.dataset.label;
 }
 

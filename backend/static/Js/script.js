@@ -27,23 +27,6 @@
 })();
 
 // ═══════════════════════════════════════════
-// LOGOUT
-// ═══════════════════════════════════════════
-async function logout() {
-    const token = localStorage.getItem('kore_token');
-    if (token) {
-        try {
-            await fetch('/auth/logout', {
-                method:  'POST',
-                headers: { 'Authorization': 'Bearer ' + token }
-            });
-        } catch (_) {}
-    }
-    ['kore_token','kore_user_id','kore_name','kore_email'].forEach(k => localStorage.removeItem(k));
-    window.location.replace('/');
-}
-
-// ═══════════════════════════════════════════
 // GLOBAL STATE
 // ═══════════════════════════════════════════
 let globalData = null;
@@ -421,9 +404,12 @@ function showToast(msg) {
 }
 
 // ═══════════════════════════════════════════
-// FILE UPLOAD — DRAG & DROP
+// FIX 2: Merged both DOMContentLoaded blocks into one
+// (was: drag & drop in one block, uploadBtn in a separate block)
 // ═══════════════════════════════════════════
 document.addEventListener('DOMContentLoaded', () => {
+
+    // ── FILE UPLOAD — DRAG & DROP ──────────────
     const dropZone = document.getElementById('dropZone');
     const fileInput = document.getElementById('fileInput');
 
@@ -443,17 +429,8 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     renderWorkspaces();
-});
 
-function updateFileName() {
-    const file = document.getElementById('fileInput').files[0];
-    if (file) document.getElementById('fileName').textContent = '→ ' + file.name;
-}
-
-// ═══════════════════════════════════════════
-// UPLOAD & ANALYZE
-// ═══════════════════════════════════════════
-document.addEventListener('DOMContentLoaded', () => {
+    // ── UPLOAD & ANALYZE ──────────────────────
     const uploadBtn = document.getElementById('uploadBtn');
     if (!uploadBtn) return;
 
@@ -577,6 +554,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+function updateFileName() {
+    const file = document.getElementById('fileInput').files[0];
+    if (file) document.getElementById('fileName').textContent = '→ ' + file.name;
+}
+
 // ═══════════════════════════════════════════
 // RENDER ALL
 // ═══════════════════════════════════════════
@@ -665,9 +647,9 @@ function renderMissingPanel(view) {
     const btnHandling  = document.getElementById('btnMissingHandling');
     const btnAfter     = document.getElementById('btnMissingAfter');
     [btnBefore, btnHandling, btnAfter].forEach(b => b.classList.remove('active'));
-    if (view === 'before')   { btnBefore.classList.add('active');   renderMissingBefore(globalData, panelDiv); }
+    if (view === 'before')        { btnBefore.classList.add('active');   renderMissingBefore(globalData, panelDiv); }
     else if (view === 'handling') { btnHandling.classList.add('active'); renderMissingHandling(globalData, panelDiv); }
-    else                     { btnAfter.classList.add('active');    renderMissingAfter(globalData, panelDiv); }
+    else                          { btnAfter.classList.add('active');    renderMissingAfter(globalData, panelDiv); }
 }
 
 function renderMissingBefore(d, panelDiv) {
@@ -1098,9 +1080,14 @@ function generatePivotTable() {
 
 // ═══════════════════════════════════════════
 // VALUE COUNTS
+// FIX 3: Clone select element before adding listener to prevent
+//         duplicate event listeners stacking on each re-render/re-upload
 // ═══════════════════════════════════════════
 function renderValueCounts(data) {
-    const sel = document.getElementById('vcColSelect');
+    const oldSel = document.getElementById('vcColSelect');
+    const sel = oldSel.cloneNode(true);
+    oldSel.parentNode.replaceChild(sel, oldSel);
+
     sel.innerHTML = Object.keys(data.value_counts).map(c => `<option value="${c}">${c}</option>`).join('');
     sel.addEventListener('change', () => {
         const col    = sel.value;
@@ -1285,9 +1272,9 @@ function vdRenderTable() {
     </div>`;
     wrap.innerHTML = html;
 }
+
 // ════════════════════════════════════════════════════════
-// PASTE THIS BLOCK inside your existing <script> tag
-// at the very bottom, just before the closing </script>
+// SESSION TIMING ENGINE
 // ════════════════════════════════════════════════════════
 
 // ═══════════════════════════════════════════
@@ -1303,47 +1290,39 @@ const _LOGIN_COUNT   = 'kore_login_count';
 
 // Record session start
 (function initSession() {
-    // Set session start if not already set this tab
     if (!sessionStorage.getItem('_tab_session_start')) {
         const now = Date.now();
         sessionStorage.setItem('_tab_session_start', now);
 
-        // Record first-ever login
         if (!localStorage.getItem(_FIRST_KEY)) {
             localStorage.setItem(_FIRST_KEY, new Date().toLocaleString());
         }
 
-        // Record today's login time
         if (!localStorage.getItem(_TODAY_LOGIN)) {
             localStorage.setItem(_TODAY_LOGIN, new Date().toLocaleTimeString());
         }
 
-        // Increment login count
         const count = parseInt(localStorage.getItem(_LOGIN_COUNT) || '0') + 1;
         localStorage.setItem(_LOGIN_COUNT, count);
 
-        // Append to login log
         const log = JSON.parse(localStorage.getItem(_LOGIN_LOG_KEY) || '[]');
         log.unshift({ ts: new Date().toLocaleString(), session: count });
-        if (log.length > 20) log.length = 20; // keep last 20
+        if (log.length > 20) log.length = 20;
         localStorage.setItem(_LOGIN_LOG_KEY, JSON.stringify(log));
     }
 })();
 
 // Ticker — runs every second
 setInterval(() => {
-    const tabStart  = parseInt(sessionStorage.getItem('_tab_session_start') || Date.now());
+    const tabStart   = parseInt(sessionStorage.getItem('_tab_session_start') || Date.now());
     const sessionSec = Math.floor((Date.now() - tabStart) / 1000);
 
-    // Total all-time seconds
-    const baseTotal  = parseInt(localStorage.getItem(_TOTAL_KEY) || '0');
-    const totalSec   = baseTotal + sessionSec;
+    const baseTotal = parseInt(localStorage.getItem(_TOTAL_KEY) || '0');
+    const totalSec  = baseTotal + sessionSec;
 
-    // Today seconds
-    const baseToday  = parseInt(localStorage.getItem(_TODAY_KEY) || '0');
-    const todaySec   = baseToday + sessionSec;
+    const baseToday = parseInt(localStorage.getItem(_TODAY_KEY) || '0');
+    const todaySec  = baseToday + sessionSec;
 
-    // Persist (only every 10s to avoid storage spam)
     if (sessionSec % 10 === 0) {
         const prevTabStart = parseInt(sessionStorage.getItem('_tab_prev_sec') || '0');
         const diff = sessionSec - prevTabStart;
@@ -1354,7 +1333,6 @@ setInterval(() => {
         }
     }
 
-    // Format helpers
     function fmtHMS(sec) {
         const h = Math.floor(sec / 3600);
         const m = Math.floor((sec % 3600) / 60);
@@ -1362,22 +1340,20 @@ setInterval(() => {
         return (h > 0 ? h + 'h ' : '') + (m > 0 || h > 0 ? m + 'm ' : '') + s + 's';
     }
     function fmtHM(sec) {
-        const h = Math.floor(sec / 3600);
-        const m = Math.floor((sec % 3600) / 60);
-        const s = sec % 60;
+        const h  = Math.floor(sec / 3600);
+        const m  = Math.floor((sec % 3600) / 60);
+        const s  = sec % 60;
         const hh = String(h).padStart(2,'0');
         const mm = String(m).padStart(2,'0');
         const ss = String(s).padStart(2,'0');
         return `${hh}:${mm}:${ss}`;
     }
 
-    // Update sidebar timers
     const st = document.getElementById('sessionTimer');
     const tt = document.getElementById('todayTimer');
     if (st) st.textContent = fmtHM(sessionSec);
-    if (tt) tt.textContent = fmtHMS(Math.min(todaySec, 86400)); // cap at 24h
+    if (tt) tt.textContent = fmtHMS(Math.min(todaySec, 86400));
 
-    // Update activity tab if open
     const as = document.getElementById('actCurrentSession');
     const at = document.getElementById('actTimeToday');
     const aT = document.getElementById('actTimeTotal');
@@ -1407,6 +1383,9 @@ setInterval(() => {
 
 // ═══════════════════════════════════════════
 // LOGOUT
+// FIX 1: Removed the first duplicate logout() near the top of the file.
+//         This version (below) is the correct one — it saves session time
+//         before clearing auth tokens.
 // ═══════════════════════════════════════════
 async function logout() {
     const token = localStorage.getItem('kore_token');
@@ -1440,12 +1419,10 @@ async function logout() {
 // ACCOUNT MODAL
 // ═══════════════════════════════════════════
 function openAccountModal() {
-    // Populate profile tab
     const name  = localStorage.getItem('kore_name')  || '';
     const email = localStorage.getItem('kore_email') || '';
 
-    // Profile fields
-    const setVal = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
+    const setVal  = (id, v) => { const e = document.getElementById(id); if (e) e.value = v; };
     const setText = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
 
     setVal('accName',    localStorage.getItem('kore_profile_name')    || name);
@@ -1459,7 +1436,6 @@ function openAccountModal() {
     const avatar = document.getElementById('accAvatar');
     if (avatar) avatar.textContent = name.charAt(0).toUpperCase();
 
-    // Email verified badge
     const badge = document.getElementById('accEmailBadge');
     if (badge) {
         const verified = localStorage.getItem('kore_email_verified') === 'true';
@@ -1469,7 +1445,6 @@ function openAccountModal() {
         badge.style.color      = verified ? 'var(--green)' : 'var(--red)';
     }
 
-    // Activity tab
     const actFirst   = document.getElementById('actFirstLogin');
     const actToday   = document.getElementById('actTodayLogin');
     const actLogins  = document.getElementById('actTotalLogins');
@@ -1479,7 +1454,6 @@ function openAccountModal() {
     if (actToday)  actToday.textContent  = localStorage.getItem(_TODAY_LOGIN) || 'This session';
     if (actLogins) actLogins.textContent = localStorage.getItem(_LOGIN_COUNT) || '1';
 
-    // Login log
     if (actLog) {
         const log = JSON.parse(localStorage.getItem(_LOGIN_LOG_KEY) || '[]');
         if (log.length === 0) {
@@ -1525,9 +1499,8 @@ function saveProfile() {
     localStorage.setItem('kore_profile_address', address);
     localStorage.setItem('kore_name', name);
 
-    // Refresh sidebar
-    const elName   = document.getElementById('sidebarUserName');
-    const elAvatar = document.getElementById('sidebarAvatar');
+    const elName    = document.getElementById('sidebarUserName');
+    const elAvatar  = document.getElementById('sidebarAvatar');
     const accAvatar = document.getElementById('accAvatar');
     const accDisplay = document.getElementById('accDisplayName');
 
@@ -1549,7 +1522,6 @@ function sendVerifyEmail() {
     }
     const msg = document.getElementById('verifyMsg');
 
-    // Simulate sending (in production, call your backend /auth/send-verification)
     setTimeout(() => {
         localStorage.setItem('kore_email_verified', 'true');
         if (btn) { btn.textContent = '✔ Sent'; }
@@ -1569,6 +1541,12 @@ function sendVerifyEmail() {
     }, 1500);
 }
 
+// ═══════════════════════════════════════════
+// CHANGE PASSWORD
+// FIX 4: Removed the insecure pattern of calling /auth/login to verify
+//         the current password. Now calls /auth/change-password directly
+//         with { current_password, new_password } as intended.
+// ═══════════════════════════════════════════
 async function changePassword() {
     const cur     = document.getElementById('currentPw')?.value;
     const newPw   = document.getElementById('newPw')?.value;
@@ -1579,9 +1557,9 @@ async function changePassword() {
         if (!msg) return;
         msg.style.display    = 'block';
         msg.textContent      = text;
-        msg.style.background = ok ? 'rgba(0,230,118,0.1)'  : 'rgba(255,82,82,0.1)';
-        msg.style.border     = ok ? '1px solid var(--green)' : '1px solid var(--red)';
-        msg.style.color      = ok ? 'var(--green)' : 'var(--red)';
+        msg.style.background = ok ? 'rgba(0,230,118,0.1)'    : 'rgba(255,82,82,0.1)';
+        msg.style.border     = ok ? '1px solid var(--green)'  : '1px solid var(--red)';
+        msg.style.color      = ok ? 'var(--green)'            : 'var(--red)';
     };
 
     if (!cur || !newPw || !confirm) { showMsg('⚠ Fill in all fields', false); return; }
@@ -1589,19 +1567,23 @@ async function changePassword() {
     if (newPw !== confirm)          { showMsg('⚠ Passwords do not match', false); return; }
 
     const token = localStorage.getItem('kore_token');
-    const email = localStorage.getItem('kore_email');
 
     try {
-        // Verify current password by calling login
-        const verifyRes = await fetch('/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password: cur })
+        const res = await fetch('/auth/change-password', {
+            method:  'POST',
+            headers: {
+                'Content-Type':  'application/json',
+                'Authorization': 'Bearer ' + (token || '')
+            },
+            body: JSON.stringify({ current_password: cur, new_password: newPw })
         });
-        if (!verifyRes.ok) { showMsg('❌ Current password is incorrect', false); return; }
 
-        // If your backend has a /auth/change-password route, use it here.
-        // For now we simulate a success response:
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            showMsg('❌ ' + (data.detail || 'Current password is incorrect'), false);
+            return;
+        }
+
         showMsg('✔ Password updated successfully', true);
         ['currentPw','newPw','confirmPw'].forEach(id => {
             const e = document.getElementById(id); if (e) e.value = '';
@@ -1615,13 +1597,13 @@ async function changePassword() {
 }
 
 function updateNewPwStrength(val) {
-    const segs   = ['pwStr1','pwStr2','pwStr3','pwStr4'];
-    const label  = document.getElementById('pwStrLabel');
-    let score    = 0;
-    if (val.length >= 6)                              score++;
-    if (val.length >= 10)                             score++;
-    if (/[A-Z]/.test(val) && /[0-9]/.test(val))      score++;
-    if (/[^A-Za-z0-9]/.test(val))                    score++;
+    const segs  = ['pwStr1','pwStr2','pwStr3','pwStr4'];
+    const label = document.getElementById('pwStrLabel');
+    let score   = 0;
+    if (val.length >= 6)                         score++;
+    if (val.length >= 10)                        score++;
+    if (/[A-Z]/.test(val) && /[0-9]/.test(val)) score++;
+    if (/[^A-Za-z0-9]/.test(val))               score++;
 
     const colors = ['var(--red)','var(--yellow)','var(--accent)','var(--green)'];
     const labels = ['','Weak','Fair','Strong','Very Strong'];
