@@ -8,6 +8,7 @@ python-multipart
 pydantic
 python-dotenv
 pymysql
+mysql-connector-python
 openpyxl
 matplotlib
 bcrypt
