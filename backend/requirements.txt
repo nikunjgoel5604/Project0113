@@ -1,12 +1,14 @@
 fastapi
 uvicorn
+gunicorn
 pandas
 numpy
 jinja2
 python-multipart
-openpyxl
-gunicorn
-matplotlib
+pydantic
+python-dotenv
 pymysql
+openpyxl
+matplotlib
 bcrypt
 pyjwt
