@@ -1,5 +1,5 @@
 # database.py
-# pip install mysql-connector-python python-dotenv
+# Works for LOCAL (.env) + Railway MySQL service
 
 import os
 import mysql.connector
@@ -8,15 +8,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Railway automatically provides these variables when MySQL service is added
 DB_CONFIG = {
-    "host":       os.getenv("DB_HOST", "localhost"),
-    "port":       int(os.getenv("DB_PORT", 3306)),
-    "database":   os.getenv("DB_NAME", "kore_data"),
-    "user":       os.getenv("DB_USER", "root"),
-    "password":   os.getenv("DB_PASS", ""),
-    "charset":    "utf8mb4",
+    "host": os.getenv("MYSQLHOST", os.getenv("DB_HOST", "localhost")),
+    "port": int(os.getenv("MYSQLPORT", os.getenv("DB_PORT", 3306))),
+    "database": os.getenv("MYSQLDATABASE", os.getenv("DB_NAME", "kore_data")),
+    "user": os.getenv("MYSQLUSER", os.getenv("DB_USER", "root")),
+    "password": os.getenv("MYSQLPASSWORD", os.getenv("DB_PASS", "")),
+    "charset": "utf8mb4",
     "autocommit": True,
+    "connection_timeout": 10
 }
+
 
 def get_connection():
     try:
@@ -24,10 +27,13 @@ def get_connection():
     except Error as e:
         raise RuntimeError(f"[DB] Cannot connect: {e}")
 
+
 def init_db():
     conn = get_connection()
-    cur  = conn.cursor()
-    cur.execute("""CREATE TABLE IF NOT EXISTS users (
+    cur = conn.cursor()
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS users (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id VARCHAR(32) NOT NULL UNIQUE,
         full_name VARCHAR(120) NOT NULL,
@@ -35,16 +41,22 @@ def init_db():
         password_hash VARCHAR(64) NOT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         last_login DATETIME NULL
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-    cur.execute("""CREATE TABLE IF NOT EXISTS sessions (
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS sessions (
         id INT AUTO_INCREMENT PRIMARY KEY,
         token VARCHAR(64) NOT NULL UNIQUE,
         user_id VARCHAR(32) NOT NULL,
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         expires_at DATETIME NOT NULL,
         FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-    cur.execute("""CREATE TABLE IF NOT EXISTS uploaded_files (
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS uploaded_files (
         id INT AUTO_INCREMENT PRIMARY KEY,
         user_id VARCHAR(32) NOT NULL,
         file_name VARCHAR(255) NOT NULL,
@@ -54,28 +66,62 @@ def init_db():
         col_count INT NULL,
         uploaded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""")
-    for idx in [
-        "CREATE INDEX IF NOT EXISTS idx_sessions_user  ON sessions(user_id)",
-        "CREATE INDEX IF NOT EXISTS idx_files_user     ON uploaded_files(user_id)",
-        "CREATE INDEX IF NOT EXISTS idx_files_uploaded ON uploaded_files(uploaded_at)",
-    ]:
-        try: cur.execute(idx)
-        except Error: pass
-    cur.close(); conn.close()
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """)
+
+    # indexes
+    indexes = [
+        "CREATE INDEX idx_sessions_user  ON sessions(user_id)",
+        "CREATE INDEX idx_files_user     ON uploaded_files(user_id)",
+        "CREATE INDEX idx_files_uploaded ON uploaded_files(uploaded_at)"
+    ]
+
+    for idx in indexes:
+        try:
+            cur.execute(idx)
+        except Error:
+            pass
+
+    cur.close()
+    conn.close()
+
     print("[DB] Tables ready.")
 
+
 def db_fetchone(query, params=()):
-    conn = get_connection(); cur = conn.cursor(dictionary=True)
-    cur.execute(query, params); row = cur.fetchone()
-    cur.close(); conn.close(); return row
+    conn = get_connection()
+    cur = conn.cursor(dictionary=True)
+
+    cur.execute(query, params)
+    row = cur.fetchone()
+
+    cur.close()
+    conn.close()
+
+    return row
+
 
 def db_fetchall(query, params=()):
-    conn = get_connection(); cur = conn.cursor(dictionary=True)
-    cur.execute(query, params); rows = cur.fetchall()
-    cur.close(); conn.close(); return rows
+    conn = get_connection()
+    cur = conn.cursor(dictionary=True)
+
+    cur.execute(query, params)
+    rows = cur.fetchall()
+
+    cur.close()
+    conn.close()
+
+    return rows
+
 
 def db_execute(query, params=()):
-    conn = get_connection(); cur = conn.cursor()
-    cur.execute(query, params); last_id = cur.lastrowid
-    cur.close(); conn.close(); return last_id
+    conn = get_connection()
+    cur = conn.cursor()
+
+    cur.execute(query, params)
+    last_id = cur.lastrowid
+
+    cur.close()
+    conn.close()
+
+    return last_id
