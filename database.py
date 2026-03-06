@@ -1,28 +1,41 @@
 # database.py
-# Works for LOCAL (.env) + Railway MySQL service
+# Production-ready for Local (.env) + Railway MySQL
 
 import os
 import mysql.connector
-from mysql.connector import Error
+from mysql.connector import Error, pooling
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# Railway automatically provides these variables when MySQL service is added
+# Railway variables take priority, fallback to local .env
 DB_CONFIG = {
-    "host": os.getenv("MYSQLHOST", os.getenv("DB_HOST", "localhost")),
-    "port": int(os.getenv("MYSQLPORT", os.getenv("DB_PORT", 3306))),
-    "database": os.getenv("MYSQLDATABASE", os.getenv("DB_NAME", "kore_data")),
-    "user": os.getenv("MYSQLUSER", os.getenv("DB_USER", "root")),
-    "password": os.getenv("MYSQLPASSWORD", os.getenv("DB_PASS", "")),
+    "host": os.getenv("MYSQLHOST") or os.getenv("DB_HOST", "localhost"),
+    "port": int(os.getenv("MYSQLPORT") or os.getenv("DB_PORT", 3306)),
+    "database": os.getenv("MYSQLDATABASE") or os.getenv("DB_NAME", "kore_data"),
+    "user": os.getenv("MYSQLUSER") or os.getenv("DB_USER", "root"),
+    "password": os.getenv("MYSQLPASSWORD") or os.getenv("DB_PASS", ""),
     "charset": "utf8mb4",
     "autocommit": True,
     "connection_timeout": 10
 }
 
+# Connection Pool (better for production)
+try:
+    connection_pool = pooling.MySQLConnectionPool(
+        pool_name="kore_pool",
+        pool_size=5,
+        **DB_CONFIG
+    )
+except Error as e:
+    print(f"[DB] Pool creation failed: {e}")
+    connection_pool = None
+
 
 def get_connection():
     try:
+        if connection_pool:
+            return connection_pool.get_connection()
         return mysql.connector.connect(**DB_CONFIG)
     except Error as e:
         raise RuntimeError(f"[DB] Cannot connect: {e}")
@@ -69,10 +82,10 @@ def init_db():
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """)
 
-    # indexes
+    # Safe index creation
     indexes = [
-        "CREATE INDEX idx_sessions_user  ON sessions(user_id)",
-        "CREATE INDEX idx_files_user     ON uploaded_files(user_id)",
+        "CREATE INDEX idx_sessions_user ON sessions(user_id)",
+        "CREATE INDEX idx_files_user ON uploaded_files(user_id)",
         "CREATE INDEX idx_files_uploaded ON uploaded_files(uploaded_at)"
     ]
 
