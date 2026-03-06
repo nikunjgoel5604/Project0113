@@ -31,3 +31,5 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
     uploaded_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 );
+
+select * from users;
