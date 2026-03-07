@@ -8,25 +8,49 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Railway variables take priority, fallback to local .env
+# ── Read each variable individually and safely ──────────────────────────────
+def _get_host() -> str:
+    return os.environ.get("MYSQLHOST") or os.environ.get("DB_HOST") or "localhost"
+
+def _get_port() -> int:
+    raw = os.environ.get("MYSQLPORT") or os.environ.get("DB_PORT") or "3306"
+    try:
+        return int(str(raw).strip())
+    except ValueError:
+        return 3306
+
+def _get_database() -> str:
+    return os.environ.get("MYSQLDATABASE") or os.environ.get("DB_NAME") or "kore_data"
+
+def _get_user() -> str:
+    return os.environ.get("MYSQLUSER") or os.environ.get("DB_USER") or "root"
+
+def _get_password() -> str:
+    return os.environ.get("MYSQLPASSWORD") or os.environ.get("DB_PASS") or ""
+
+# ── Build config dict cleanly ────────────────────────────────────────────────
 DB_CONFIG = {
-    "host":               os.getenv("MYSQLHOST")     or os.getenv("DB_HOST", "localhost"),
-    "port":               int(os.getenv("MYSQLPORT") or os.getenv("DB_PORT", 3306)),
-    "database":           os.getenv("MYSQLDATABASE") or os.getenv("DB_NAME", "kore_data"),
-    "user":               os.getenv("MYSQLUSER")     or os.getenv("DB_USER", "root"),
-    "password":           os.getenv("MYSQLPASSWORD") or os.getenv("DB_PASS", ""),
+    "host":               _get_host(),
+    "port":               _get_port(),
+    "database":           _get_database(),
+    "user":               _get_user(),
+    "password":           _get_password(),
     "charset":            "utf8mb4",
     "autocommit":         True,
     "connection_timeout": 10
 }
 
-# Connection Pool (better for production)
+# Debug print so you can confirm values in Railway deploy logs
+print(f"[DB] Connecting → host={DB_CONFIG['host']} port={DB_CONFIG['port']} db={DB_CONFIG['database']} user={DB_CONFIG['user']}")
+
+# ── Connection Pool ──────────────────────────────────────────────────────────
 try:
     connection_pool = pooling.MySQLConnectionPool(
         pool_name="kore_pool",
         pool_size=5,
         **DB_CONFIG
     )
+    print("[DB] Connection pool created successfully.")
 except Error as e:
     print(f"[DB] Pool creation failed: {e}")
     connection_pool = None
@@ -36,7 +60,6 @@ def get_connection():
     try:
         if connection_pool:
             return connection_pool.get_connection()
-        # Fallback: direct connection if pool failed at startup
         return mysql.connector.connect(**DB_CONFIG)
     except Error as e:
         raise RuntimeError(f"[DB] Cannot connect: {e}")
@@ -84,7 +107,6 @@ def init_db():
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
-        # Safe index creation — silently skips if index already exists
         indexes = [
             "CREATE INDEX idx_sessions_user  ON sessions(user_id)",
             "CREATE INDEX idx_files_user     ON uploaded_files(user_id)",
@@ -94,7 +116,7 @@ def init_db():
             try:
                 cur.execute(idx)
             except Error:
-                pass  # Index already exists — safe to ignore
+                pass
 
         print("[DB] Tables ready.")
 
@@ -106,11 +128,9 @@ def init_db():
 def db_fetchone(query, params=()):
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
-
     try:
         cur.execute(query, params)
-        row = cur.fetchone()
-        return row
+        return cur.fetchone()
     finally:
         cur.close()
         conn.close()
@@ -119,11 +139,9 @@ def db_fetchone(query, params=()):
 def db_fetchall(query, params=()):
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
-
     try:
         cur.execute(query, params)
-        rows = cur.fetchall()
-        return rows
+        return cur.fetchall()
     finally:
         cur.close()
         conn.close()
@@ -132,11 +150,9 @@ def db_fetchall(query, params=()):
 def db_execute(query, params=()):
     conn = get_connection()
     cur  = conn.cursor()
-
     try:
         cur.execute(query, params)
-        last_id = cur.lastrowid
-        return last_id
+        return cur.lastrowid
     finally:
         cur.close()
         conn.close()
