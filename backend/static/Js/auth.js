@@ -5,23 +5,12 @@
 // ═══════════════════════════════════════════
 
 // ─────────────────────────────────────────
-// If already logged in → skip to dashboard
+// REMOVED: Auto-redirect on page load.
+// The old code was calling /auth/verify on every visit to index.html,
+// which caused immediate redirect to /home if any token existed —
+// even when the user wanted to log out and log back in.
+// Auth check on the dashboard is handled by script.js inside home.html.
 // ─────────────────────────────────────────
-(async () => {
-    const token = localStorage.getItem('kore_token');
-    if (!token) return;
-
-    try {
-        const res = await fetch('/auth/verify', {
-            headers: { 'Authorization': 'Bearer ' + token }
-        });
-        if (res.ok) {
-            window.location.replace('/home');
-        }
-    } catch (_) {
-        // server down — stay on login page
-    }
-})();
 
 
 // ─────────────────────────────────────────
@@ -40,16 +29,16 @@ function showAuthSuccess(msg) {
     if (!el) return;
     el.textContent = msg;
     el.style.display = 'block';
-    // FIX 2: Added timeout to hide success message in case redirect fails
     setTimeout(() => { el.style.display = 'none'; }, 5000);
 }
 
-function setLoading(btn, textEl, loading) {
+// FIX: originalLabel passed directly — no longer read from dataset.label,
+// which was undefined at call-time and caused the button to go blank.
+function setLoading(btn, textEl, loading, originalLabel) {
     btn.disabled = loading;
     textEl.innerHTML = loading
-        // FIX 1: Changed 'auth-spinner' to 'spinner' to match the CSS class defined in index.html
         ? '<span class="spinner"></span>'
-        : textEl.dataset.label;
+        : originalLabel;
 }
 
 
@@ -63,13 +52,14 @@ async function handleLogin(e) {
     const password = document.getElementById('loginPassword')?.value;
     const btn      = document.getElementById('loginBtn');
     const btnText  = document.getElementById('loginBtnText');
+    const label    = btnText.textContent;
 
     if (!email || !password) {
         showAuthError('Please fill in all fields.');
         return;
     }
 
-    setLoading(btn, btnText, true);
+    setLoading(btn, btnText, true, label);
 
     try {
         const res  = await fetch('/auth/login', {
@@ -82,22 +72,21 @@ async function handleLogin(e) {
 
         if (!res.ok) {
             showAuthError(data.detail || 'Login failed.');
-            setLoading(btn, btnText, false);
+            setLoading(btn, btnText, false, label);
             return;
         }
 
-        // ── Save session ──────────────────────────
-        localStorage.setItem('kore_token',    data.access_token);
-        localStorage.setItem('kore_user_id',  data.user_id);
-        localStorage.setItem('kore_name',     data.full_name);
-        localStorage.setItem('kore_email',    data.email);
+        localStorage.setItem('kore_token',   data.access_token);
+        localStorage.setItem('kore_user_id', data.user_id);
+        localStorage.setItem('kore_name',    data.full_name);
+        localStorage.setItem('kore_email',   data.email);
 
         showAuthSuccess('Login successful — redirecting...');
         setTimeout(() => window.location.replace('/home'), 600);
 
     } catch (err) {
         showAuthError('Cannot reach server. Is the backend running?');
-        setLoading(btn, btnText, false);
+        setLoading(btn, btnText, false, label);
     }
 }
 
@@ -114,8 +103,8 @@ async function handleRegister(e) {
     const confirm   = document.getElementById('regConfirm')?.value;
     const btn       = document.getElementById('registerBtn');
     const btnText   = document.getElementById('registerBtnText');
+    const label     = btnText.textContent;
 
-    // ── Client-side validation ────────────────
     if (!full_name || !email || !password || !confirm) {
         showAuthError('Please fill in all fields.');
         return;
@@ -129,7 +118,7 @@ async function handleRegister(e) {
         return;
     }
 
-    setLoading(btn, btnText, true);
+    setLoading(btn, btnText, true, label);
 
     try {
         const res  = await fetch('/auth/register', {
@@ -142,38 +131,30 @@ async function handleRegister(e) {
 
         if (!res.ok) {
             showAuthError(data.detail || 'Registration failed.');
-            setLoading(btn, btnText, false);
+            setLoading(btn, btnText, false, label);
             return;
         }
 
-        // ── Save session ──────────────────────────
-        localStorage.setItem('kore_token',    data.access_token);
-        localStorage.setItem('kore_user_id',  data.user_id);
-        localStorage.setItem('kore_name',     data.full_name);
-        localStorage.setItem('kore_email',    data.email);
+        localStorage.setItem('kore_token',   data.access_token);
+        localStorage.setItem('kore_user_id', data.user_id);
+        localStorage.setItem('kore_name',    data.full_name);
+        localStorage.setItem('kore_email',   data.email);
 
         showAuthSuccess('Account created — redirecting...');
         setTimeout(() => window.location.replace('/home'), 600);
 
     } catch (err) {
         showAuthError('Cannot reach server. Is the backend running?');
-        setLoading(btn, btnText, false);
+        setLoading(btn, btnText, false, label);
     }
 }
 
 
 // ─────────────────────────────────────────
-// Wire up forms on DOM ready
+// Wire up on DOM ready
 // ─────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
 
-    // Store button original labels for loading toggle
-    const loginBtnText    = document.getElementById('loginBtnText');
-    const registerBtnText = document.getElementById('registerBtnText');
-    if (loginBtnText)    loginBtnText.dataset.label    = loginBtnText.textContent;
-    if (registerBtnText) registerBtnText.dataset.label = registerBtnText.textContent;
-
-    // Attach submit handlers
     const loginForm    = document.getElementById('loginForm');
     const registerForm = document.getElementById('registerForm');
     if (loginForm)    loginForm.addEventListener('submit', handleLogin);
@@ -182,12 +163,29 @@ document.addEventListener('DOMContentLoaded', () => {
     // Password visibility toggles
     document.querySelectorAll('[data-toggle-pw]').forEach(btn => {
         btn.addEventListener('click', () => {
-            const targetId = btn.getAttribute('data-toggle-pw');
-            const input    = document.getElementById(targetId);
+            const input = document.getElementById(btn.getAttribute('data-toggle-pw'));
             if (!input) return;
-            const isText   = input.type === 'text';
-            input.type     = isText ? 'password' : 'text';
+            const isText  = input.type === 'text';
+            input.type    = isText ? 'password' : 'text';
             btn.textContent = isText ? '👁' : '🙈';
         });
     });
+
+    // Password strength meter
+    const regPw = document.getElementById('regPassword');
+    if (regPw) {
+        regPw.addEventListener('input', () => {
+            const v = regPw.value;
+            let score = 0;
+            if (v.length >= 6)  score++;
+            if (v.length >= 10) score++;
+            if (/[A-Z]/.test(v) && /[0-9]/.test(v)) score++;
+            if (/[^A-Za-z0-9]/.test(v)) score++;
+            const colors = ['', '#ff5252', '#ffd740', '#00e5ff', '#00e676'];
+            for (let i = 1; i <= 4; i++) {
+                const seg = document.getElementById('str' + i);
+                if (seg) seg.style.background = i <= score ? colors[score] : 'var(--border)';
+            }
+        });
+    }
 });

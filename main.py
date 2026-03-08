@@ -1,6 +1,5 @@
-# main.py
-# SAVE THIS FILE AT: PROJECT0113/main.py  (ROOT — not inside backend/)
-# Run with: python main.py
+# main.py — fixed version
+# SAVE AT: PROJECT0113/main.py
 
 from fastapi import FastAPI, UploadFile, File, Request, HTTPException, Header
 from fastapi.responses import JSONResponse, HTMLResponse
@@ -28,10 +27,6 @@ app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), na
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
 
-# ═══════════════════════════════════════════
-# HELPERS
-# ═══════════════════════════════════════════
-
 def hash_password(p: str) -> str:
     return hashlib.sha256(p.encode()).hexdigest()
 
@@ -54,10 +49,6 @@ def get_user_from_token(token: str):
     )
 
 
-# ═══════════════════════════════════════════
-# REQUEST MODELS
-# ═══════════════════════════════════════════
-
 class RegisterRequest(BaseModel):
     full_name: str
     email:     str
@@ -68,10 +59,6 @@ class LoginRequest(BaseModel):
     email:    str
     password: str
 
-
-# ═══════════════════════════════════════════
-# PERFORMANCE MONITOR
-# ═══════════════════════════════════════════
 
 class PerformanceMonitor:
     def __init__(self):
@@ -93,23 +80,23 @@ class PerformanceMonitor:
         return round((time.time() - self.start_time) * 1000, 2) if self.start_time else 0
 
 
-# ═══════════════════════════════════════════
-# PAGE ROUTES
-# ═══════════════════════════════════════════
+# ─── PAGE ROUTES ───────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
 def root(request: Request):
+    # FIX BUG 1: Always serve login page at /.
+    # Token-based redirect is removed from auth.js so visiting / always shows login.
     return templates.TemplateResponse("index.html", {"request": request})
 
 
 @app.get("/home", response_class=HTMLResponse)
 def home(request: Request):
+    # FIX BUG 2: Serve home.html. Auth guard lives in script.js (client-side localStorage check).
+    # script.js must call /auth/verify and redirect to / if token is missing/invalid.
     return templates.TemplateResponse("home.html", {"request": request})
 
 
-# ═══════════════════════════════════════════
-# AUTH ROUTES
-# ═══════════════════════════════════════════
+# ─── AUTH ROUTES ───────────────────────────────────────────────────────────────
 
 @app.post("/auth/register")
 def register(body: RegisterRequest):
@@ -122,7 +109,6 @@ def register(body: RegisterRequest):
         raise HTTPException(status_code=400, detail="Name required")
     if db_fetchone("SELECT user_id FROM users WHERE email = %s", (email,)):
         raise HTTPException(status_code=400, detail="Email already registered")
-
     user_id = secrets.token_hex(8)
     db_execute(
         "INSERT INTO users (user_id, full_name, email, password_hash) VALUES (%s, %s, %s, %s)",
@@ -156,6 +142,7 @@ def login(body: LoginRequest):
 
 @app.post("/auth/logout")
 def logout(authorization: Optional[str] = Header(None)):
+    # FIX BUG 2 & 3: Server deletes DB session. Client must clear localStorage + redirect to /.
     if authorization and authorization.startswith("Bearer "):
         db_execute(
             "DELETE FROM sessions WHERE token = %s",
@@ -211,44 +198,29 @@ def my_files(authorization: Optional[str] = Header(None)):
     return {"files": files, "total": len(files)}
 
 
-# ═══════════════════════════════════════════
-# UPLOAD & EDA ROUTE
-# ═══════════════════════════════════════════
-
 @app.post("/upload")
 async def upload_file(
-    file:          UploadFile          = File(...),
-    authorization: Optional[str]       = Header(None)
+    file:          UploadFile    = File(...),
+    authorization: Optional[str] = Header(None)
 ):
     monitor = PerformanceMonitor()
     monitor.start()
-
     try:
         contents = await file.read()
         monitor.log_stage("file_read")
-
         fname = file.filename.lower() if file.filename else ""
-
         if fname.endswith(".csv"):
             df = pd.read_csv(io.BytesIO(contents))
         elif fname.endswith((".xlsx", ".xls")):
             df = pd.read_excel(io.BytesIO(contents))
         else:
-            # FIX: JSONResponse must receive status_code as keyword argument
-            return JSONResponse(
-                status_code=400,
-                content={"error": "Use CSV or Excel"}
-            )
-
+            return JSONResponse(status_code=400, content={"error": "Use CSV or Excel"})
         monitor.log_stage("file_parse")
         eda_result = perform_eda(df)
         monitor.log_stage("eda_complete")
-
-        # Save file record to DB if user is logged in
         if authorization and authorization.startswith("Bearer "):
             user = get_user_from_token(authorization[7:])
             if user:
-                # Guard against filenames with no extension
                 parts   = fname.rsplit(".", 1)
                 ext     = parts[-1] if len(parts) == 2 else "unknown"
                 size_kb = round(len(contents) / 1024, 2)
@@ -260,7 +232,6 @@ async def upload_file(
                     "VALUES (%s, %s, %s, %s, %s, %s)",
                     (user["user_id"], file.filename, ext, size_kb, rows, cols)
                 )
-
         eda_result["_performance_metrics"] = {
             "stages":          monitor.metrics,
             "total_time_ms":   monitor.get_total_time(),
@@ -269,48 +240,22 @@ async def upload_file(
             "processed_at":    datetime.now().isoformat()
         }
         return eda_result
-
     except Exception as e:
-        # FIX: JSONResponse must receive status_code as keyword argument
-        return JSONResponse(
-            status_code=500,
-            content={"error": str(e)}
-        )
+        return JSONResponse(status_code=500, content={"error": str(e)})
 
-
-# ═══════════════════════════════════════════
-# UTILITY ROUTES
-# ═══════════════════════════════════════════
 
 @app.get("/health")
 def health():
-    return {
-        "status":    "healthy",
-        "version":   "3.0",
-        "db":        "MySQL",
-        "timestamp": datetime.now().isoformat()
-    }
+    return {"status": "healthy", "version": "3.0", "db": "MySQL", "timestamp": datetime.now().isoformat()}
 
 
 @app.get("/stats")
 def stats():
     uc = db_fetchone("SELECT COUNT(*) AS cnt FROM users")
     fc = db_fetchone("SELECT COUNT(*) AS cnt FROM uploaded_files")
-    return {
-        "total_users":   uc["cnt"] if uc else 0,
-        "total_uploads": fc["cnt"] if fc else 0
-    }
+    return {"total_users": uc["cnt"] if uc else 0, "total_uploads": fc["cnt"] if fc else 0}
 
-
-# ═══════════════════════════════════════════
-# ENTRY POINT
-# ═══════════════════════════════════════════
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", 8000)),
-        reload=True
-    )
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.environ.get("PORT", 8000)), reload=True)

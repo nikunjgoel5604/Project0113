@@ -1,30 +1,64 @@
-// ═══════════════════════════════════════════
-// AUTH GUARD  —  runs before anything else
-// Redirects to login if no valid session
-// ═══════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════
+// AUTH GUARD — paste this at the TOP of your script.js
+// This protects /home from unauthenticated users and
+// wires up the logout button.
+// ═══════════════════════════════════════════════════════════
+
 (async () => {
     const token = localStorage.getItem('kore_token');
-    if (!token) { window.location.replace('/'); return; }
+
+    // No token at all → back to login immediately
+    if (!token) {
+        window.location.replace('/');
+        return;
+    }
 
     try {
         const res = await fetch('/auth/verify', {
             headers: { 'Authorization': 'Bearer ' + token }
         });
+
         if (!res.ok) {
-            localStorage.removeItem('kore_token');
+            // Token expired or invalid → clear storage and send to login
+            localStorage.clear();
             window.location.replace('/');
-        } else {
-            // Inject user name into sidebar if element exists
-            const data = await res.json();
-            const nameEl = document.getElementById('sidebarUserName');
-            const emailEl = document.getElementById('sidebarUserEmail');
-            if (nameEl)  nameEl.textContent  = data.full_name || 'User';
-            if (emailEl) emailEl.textContent = data.email     || '';
+            return;
         }
+
+        // Token is valid — populate UI with user name if element exists
+        const data = await res.json();
+        const nameEl = document.getElementById('userName');
+        if (nameEl) nameEl.textContent = data.full_name;
+
     } catch (_) {
-        // Server unreachable — allow page to load, upload will fail gracefully
+        // Server down — stay on page rather than redirect (optional: change to redirect if preferred)
     }
 })();
+
+
+// ═══════════════════════════════════════════════════════════
+// LOGOUT — wire this to whatever button/link triggers logout
+// ═══════════════════════════════════════════════════════════
+
+async function handleLogout() {
+    const token = localStorage.getItem('kore_token');
+    try {
+        await fetch('/auth/logout', {
+            method:  'POST',
+            headers: { 'Authorization': 'Bearer ' + token }
+        });
+    } catch (_) {
+        // Even if server call fails, clear local session
+    }
+    localStorage.clear();
+    window.location.replace('/');   // ← goes to login, not /home
+}
+
+// Attach to logout button — change selector to match your home.html button id/class
+document.addEventListener('DOMContentLoaded', () => {
+    const logoutBtn = document.getElementById('logoutBtn');
+    if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
+});
 
 // ═══════════════════════════════════════════
 // GLOBAL STATE
