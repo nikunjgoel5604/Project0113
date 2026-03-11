@@ -54,6 +54,9 @@ async function handleLogin(e) {
     const btnText  = document.getElementById('loginBtnText');
     const label    = btnText.textContent;
 
+
+
+
     if (!email || !password) {
         showAuthError('Please fill in all fields.');
         return;
@@ -82,13 +85,15 @@ async function handleLogin(e) {
         localStorage.setItem('kore_email',   data.email);
 
         showAuthSuccess('Login successful — redirecting...');
-        setTimeout(() => window.location.replace('/home'), 600);
+        setTimeout(() => window.location.replace('/home'), 400);
 
     } catch (err) {
         showAuthError('Cannot reach server. Is the backend running?');
         setLoading(btn, btnText, false, label);
     }
 }
+
+
 
 
 // ─────────────────────────────────────────
@@ -159,6 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const registerForm = document.getElementById('registerForm');
     if (loginForm)    loginForm.addEventListener('submit', handleLogin);
     if (registerForm) registerForm.addEventListener('submit', handleRegister);
+
 
     // Password visibility toggles
     document.querySelectorAll('[data-toggle-pw]').forEach(btn => {

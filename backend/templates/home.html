@@ -1116,7 +1116,7 @@
                             font-family: var(--font-mono); font-size: 12px;
                             color: var(--text); font-weight: bold;
                             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-                        ">Loading…</div>
+                        "></div>
                         <div id="sidebarUserEmail" style="
                             font-size: 10px; color: var(--text-dim);
                             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1654,7 +1654,9 @@
             </div>
             <div class="form-group" style="max-width:280px; margin-bottom:20px;">
                 <label class="form-label">Select Column</label>
-                <select id="vcColSelect" class="form-select"></select>
+                <select id="vcColSelect" class="form-select">1</select>
+
+
             </div>
             <div class="card">
                 <div class="card-title" id="vcTitle">Value Distribution</div>
@@ -3887,9 +3889,24 @@
 
     function logout() {
         if (confirm('Are you sure you want to logout?')) {
+            // Clear auth + local workspace state, then redirect to login.
+            // Keep this lightweight: the authoritative session lives server-side in MySQL.
+            const token = localStorage.getItem('kore_token');
+            try {
+                fetch('/auth/logout', {
+                    method: 'POST',
+                    headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+                }).catch(() => {});
+            } catch (_) {}
+
             localStorage.removeItem('dataviz_session');
-            showToast('👋 Logged out');
-            setTimeout(() => { window.location.href = '/'; }, 1000);
+            localStorage.removeItem('kore_token');
+            localStorage.removeItem('kore_user_id');
+            localStorage.removeItem('kore_name');
+            localStorage.removeItem('kore_email');
+
+            showToast('Logged out');
+            setTimeout(() => { window.location.href = '/'; }, 500);
         }
     }
 

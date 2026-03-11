@@ -40,8 +40,9 @@ DB_CONFIG = {
     "connection_timeout": 10
 }
 
-# Debug print so you can confirm values in Railway deploy logs
-print(f"[DB] Connecting → host={DB_CONFIG['host']} port={DB_CONFIG['port']} db={DB_CONFIG['database']} user={DB_CONFIG['user']}")
+# Debug print so you can confirm values in Railway deploy logs.
+# NOTE: Keep ASCII-only to avoid Windows console encoding issues (cp1252).
+print(f"[DB] Connecting -> host={DB_CONFIG['host']} port={DB_CONFIG['port']} db={DB_CONFIG['database']} user={DB_CONFIG['user']}")
 
 # ── Connection Pool ──────────────────────────────────────────────────────────
 try:

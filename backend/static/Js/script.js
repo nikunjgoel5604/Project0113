@@ -1401,9 +1401,13 @@ setInterval(() => {
 // ═══════════════════════════════════════════
 // LOAD USER INFO INTO SIDEBAR
 // ═══════════════════════════════════════════
-(function loadSidebarUser() {
+function loadSidebarUser() {
+    console.log(1111)
     const name  = localStorage.getItem('kore_name')  || 'User';
     const email = localStorage.getItem('kore_email') || '';
+
+    console.log(name, '=====name')
+    console.log(email, '====email')
 
     const elName   = document.getElementById('sidebarUserName');
     const elEmail  = document.getElementById('sidebarUserEmail');
@@ -1412,7 +1416,7 @@ setInterval(() => {
     if (elName)   elName.textContent  = name;
     if (elEmail)  elEmail.textContent = email;
     if (elAvatar) elAvatar.textContent = name.charAt(0).toUpperCase();
-})();
+};
 
 
 // ═══════════════════════════════════════════

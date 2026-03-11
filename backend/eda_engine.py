@@ -244,6 +244,7 @@ def remove_duplicates(df):
 
     Returns the cleaned DataFrame.
     Always pass df.copy() from the caller if you need to keep
+
     the original DataFrame unchanged.
     """
     before  = len(df)
