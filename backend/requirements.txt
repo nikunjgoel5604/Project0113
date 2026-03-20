@@ -1,13 +1,3 @@
-# requirements.txt — Kore_data-ex v5.1
-#
-# REMOVED vs previous version:
-#   bcrypt          — no passwords in OTP system; was never called
-#   pyjwt           — project uses opaque tokens (secrets.token_hex), not JWT
-#   matplotlib      — eda_engine returns raw numbers to Chart.js, not images
-#   gunicorn        — railway.json uses uvicorn directly; gunicorn was never called
-#   pymysql         — database.py uses mysql-connector-python, not pymysql
-#   pydantic        — FastAPI installs its own compatible pydantic version automatically
-
 fastapi
 uvicorn[standard]
 pandas
