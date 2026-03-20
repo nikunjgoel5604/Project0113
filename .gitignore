@@ -1,32 +1,55 @@
-# Environment
-.env
-*.env
+# .gitignore — Kore_data-ex
 
-# Python
+# ── Python ────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
 .Python
+*.egg
 *.egg-info/
 dist/
 build/
 .eggs/
+
+# ── Virtual environment ───────────────────────────────────────
 venv/
-env/
 .venv/
+env/
 
-# OS
-.DS_Store
-Thumbs.db
+# ── Environment variables — NEVER commit ──────────────────────
+.env
+.env.*
+!.env.example        # allow a safe example file if you create one
 
-# IDE
-.vscode/
-.idea/
-*.swp
-
-# Uploads (don't push user files to git)
+# ── Uploaded data files (FIX: was missing) ────────────────────
+# Prevent accidentally committing user-uploaded datasets
 uploads/
 *.csv
 *.xlsx
 *.xls
+*.parquet
+*.xml
+*.json
+
+# ── IDE ───────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── OS ────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Logs ──────────────────────────────────────────────────────
+*.log
+logs/
+
+# ── Pytest / coverage ─────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── MyPy ──────────────────────────────────────────────────────
+.mypy_cache/
