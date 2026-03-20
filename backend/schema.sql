@@ -49,7 +49,7 @@ CREATE DATABASE IF NOT EXISTS kore_data
 USE kore_data;
 show tables;
 select * from kore_users;
-delete from kore_users where id = 2;
+delete from kore_users where id = 5;
 
 
 -- ════════════════════════════════════════════════════════════════════════════
