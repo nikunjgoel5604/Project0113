@@ -1,314 +1,427 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kore_data-ex — Access</title>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg:#0d0f14;--surface:#131720;--surface2:#1a2030;--border:#252d3d;
-            --accent:#00e5ff;--accent2:#7c4dff;--accent3:#ff6b35;
-            --green:#00e676;--yellow:#ffd740;--red:#ff5252;
-            --text:#e8eaf6;--text-dim:#7986a3;
-            --font-mono:'Space Mono',monospace;--font-body:'DM Sans',sans-serif;
-            --radius:6px;
-        }
-        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-        body{font-family:var(--font-body);background:var(--bg);color:var(--text);min-height:100vh;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
-        body::before{content:'';position:fixed;inset:0;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.03) 2px,rgba(0,0,0,.03) 4px);pointer-events:none;z-index:9999}
-        .bg-blob{position:fixed;border-radius:50%;filter:blur(120px);pointer-events:none;z-index:0}
-        .bg-blob-1{width:600px;height:600px;background:radial-gradient(circle,rgba(0,229,255,.06),transparent 70%);top:-200px;left:-100px}
-        .bg-blob-2{width:500px;height:500px;background:radial-gradient(circle,rgba(124,77,255,.07),transparent 70%);bottom:-100px;right:-100px}
-        .bg-blob-3{width:300px;height:300px;background:radial-gradient(circle,rgba(255,107,53,.04),transparent 70%);top:50%;left:50%;transform:translate(-50%,-50%)}
-        .bg-grid{position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,.025) 1px,transparent 1px);background-size:40px 40px;pointer-events:none;z-index:0}
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Kore_data-ex — Data Intelligence Platform">
+  <title>Kore_data-ex — Access</title>
 
-        /* CSS-only toggle — radios must precede .page-wrapper */
-        #tab-login,#tab-register{display:none}
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔐</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/login.css">
 
-        .page-wrapper{position:relative;z-index:1;width:100%;max-width:1060px;min-height:580px;display:grid;grid-template-columns:1fr 1fr;margin:32px auto;padding:0 20px}
+  <style>
+    /* ── Particle canvas sits behind everything ── */
+    #particle-bg-canvas {
+      position: fixed !important;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0 !important;
+      pointer-events: none;
+      display: block;
+    }
+    /* body pseudo-elements (orbs + grid) above canvas but below wrapper */
+    body::before, body::after { z-index: 1 !important; }
+    /* wrapper must sit above pseudo-elements */
+    .wrapper { z-index: 2 !important; position: relative; }
+  </style>
 
-        /* LEFT PANEL */
-        .panel-left{background:var(--surface);border:1px solid var(--border);border-right:none;border-radius:var(--radius) 0 0 var(--radius);padding:48px 42px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
-        .panel-left::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--accent),var(--accent2),transparent)}
-        .panel-left::after{content:'';position:absolute;bottom:-80px;right:-80px;width:280px;height:280px;border:1px solid rgba(0,229,255,.05);border-radius:50%;pointer-events:none}
-        .brand-logo h1{font-family:var(--font-mono);font-size:13px;color:var(--accent);letter-spacing:3px;text-transform:uppercase}
-        .brand-logo p{font-size:11px;color:var(--text-dim);margin-top:4px;letter-spacing:1px}
-        .brand-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(0,229,255,.1);border:1px solid rgba(0,229,255,.2);color:var(--accent);padding:4px 10px;border-radius:3px;font-size:10px;font-family:var(--font-mono);letter-spacing:1px;margin-top:10px}
-        .brand-badge::before{content:'';width:6px;height:6px;background:var(--green);border-radius:50%;animation:pulse-dot 2s ease-in-out infinite}
-        @keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
-        .panel-headline{flex:1;display:flex;flex-direction:column;justify-content:center;padding:32px 0}
-        .panel-headline h2{font-family:var(--font-mono);font-size:24px;line-height:1.45;color:var(--text);margin-bottom:14px}
-        .panel-headline h2 span{color:var(--accent)}
-        .panel-headline p{font-size:13px;color:var(--text-dim);line-height:1.7;max-width:280px}
-        .feature-list{list-style:none;margin-top:28px;display:flex;flex-direction:column;gap:11px}
-        .feature-list li{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-dim)}
-        .feature-dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex-shrink:0;box-shadow:0 0 8px rgba(0,229,255,.5)}
-        .feature-dot.v2{background:var(--accent2);box-shadow:0 0 8px rgba(124,77,255,.5)}
-        .feature-dot.v3{background:var(--green);box-shadow:0 0 8px rgba(0,230,118,.4)}
-        .feature-dot.v4{background:var(--yellow);box-shadow:0 0 8px rgba(255,215,64,.4)}
-        .panel-footer{font-family:var(--font-mono);font-size:10px;color:var(--text-dim);letter-spacing:1px;opacity:.4}
-        .corner-mark{position:absolute;width:14px;height:14px;pointer-events:none}
-        .corner-mark.tl{top:10px;left:10px;border-top:1px solid var(--accent);border-left:1px solid var(--accent);opacity:.35}
-        .corner-mark.br{bottom:10px;right:10px;border-bottom:1px solid var(--accent);border-right:1px solid var(--accent);opacity:.35}
-
-        /* RIGHT PANEL */
-        .panel-right{background:var(--surface2);border:1px solid var(--border);border-radius:0 var(--radius) var(--radius) 0;padding:44px 42px;display:flex;flex-direction:column;position:relative}
-
-        /* Tab switcher */
-        .tab-switcher{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:4px;margin-bottom:32px;position:relative}
-        .tab-indicator{position:absolute;top:4px;left:4px;width:calc(50% - 4px);height:calc(100% - 8px);background:var(--accent);border-radius:3px;transition:transform .3s cubic-bezier(.4,0,.2,1);z-index:1;pointer-events:none}
-        #tab-register:checked ~ .page-wrapper .tab-indicator{transform:translateX(100%)}
-        .tab-label{flex:1;text-align:center;padding:9px 0;font-family:var(--font-mono);font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);cursor:pointer;border-radius:3px;transition:color .2s;position:relative;z-index:2;user-select:none}
-        #tab-login:checked ~ .page-wrapper .tab-label[for="tab-login"]{color:#000;font-weight:700}
-        #tab-register:checked ~ .page-wrapper .tab-label[for="tab-register"]{color:#000;font-weight:700}
-
-        /* Form panel visibility */
-        .form-panel{display:none;flex-direction:column;gap:0;flex:1;animation:fadeUp .3s ease}
-        #tab-login:checked ~ .page-wrapper #loginForm{display:flex}
-        #tab-register:checked ~ .page-wrapper #registerForm{display:flex}
-        @keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-
-        /* Form elements */
-        .form-header{margin-bottom:24px}
-        .form-header h3{font-family:var(--font-mono);font-size:15px;color:var(--text);letter-spacing:1px}
-        .form-header p{font-size:12px;color:var(--text-dim);margin-top:4px}
-        .form-group{margin-bottom:16px;position:relative}
-        .form-label{display:block;font-family:var(--font-mono);font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--text-dim);margin-bottom:6px}
-        .input-wrap{position:relative;display:flex;align-items:center}
-        .input-icon{position:absolute;left:12px;font-size:13px;color:var(--text-dim);pointer-events:none;z-index:1;transition:color .2s}
-        .input-icon-right{position:absolute;right:12px;font-size:13px;color:var(--text-dim);cursor:pointer;z-index:1}
-        .form-input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px 10px 38px;color:var(--text);font-family:var(--font-body);font-size:13px;transition:border-color .2s,box-shadow .2s;outline:none}
-        .form-input.has-eye{padding-right:38px}
-        .form-input::placeholder{color:var(--text-dim);opacity:.5}
-        .form-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,229,255,.07),0 0 14px rgba(0,229,255,.1)}
-        .input-wrap:hover .input-icon{color:var(--accent)}
-        .form-row-inline{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px}
-        .checkbox-label{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--text-dim);user-select:none}
-        .checkbox-label input[type="checkbox"]{appearance:none;width:14px;height:14px;border:1px solid var(--border);border-radius:3px;background:var(--surface);cursor:pointer;position:relative;transition:all .2s;flex-shrink:0}
-        .checkbox-label input[type="checkbox"]:checked{background:var(--accent);border-color:var(--accent)}
-        .checkbox-label input[type="checkbox"]:checked::after{content:'';position:absolute;top:1px;left:4px;width:4px;height:7px;border:2px solid #000;border-top:none;border-left:none;transform:rotate(45deg)}
-        .checkbox-label:hover input[type="checkbox"]{border-color:var(--accent)}
-        .link-dim{font-size:12px;color:var(--text-dim);text-decoration:none;transition:color .2s}
-        .link-dim:hover{color:var(--accent)}
-        .terms-line{font-size:11px;color:var(--text-dim);margin-bottom:20px;line-height:1.6}
-        .terms-line a{color:var(--accent);text-decoration:none}
-        .terms-line a:hover{text-decoration:underline}
-        .btn-submit{width:100%;padding:12px;background:var(--accent);color:#000;font-family:var(--font-mono);font-size:12px;font-weight:700;letter-spacing:2px;text-transform:uppercase;border:none;border-radius:var(--radius);cursor:pointer;transition:box-shadow .2s,transform .15s;position:relative;overflow:hidden}
-        .btn-submit::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.15),transparent);transform:translateX(-100%);transition:transform .5s ease}
-        .btn-submit:hover{box-shadow:0 0 28px rgba(0,229,255,.45);transform:translateY(-1px)}
-        .btn-submit:hover::before{transform:translateX(100%)}
-        .btn-submit:active{transform:translateY(0)}
-        .btn-submit:disabled{opacity:.6;cursor:not-allowed;transform:none}
-        .divider{display:flex;align-items:center;gap:12px;margin:20px 0}
-        .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--border)}
-        .divider span{font-family:var(--font-mono);font-size:10px;color:var(--text-dim);letter-spacing:1px}
-        .oauth-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-        .btn-oauth{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);color:var(--text-dim);font-family:var(--font-mono);font-size:11px;cursor:pointer;transition:all .15s;text-decoration:none}
-        .btn-oauth:hover{border-color:var(--accent);color:var(--accent)}
-        .btn-oauth .oauth-icon{font-size:15px}
-        .strength-bar{display:flex;gap:4px;margin-top:7px}
-        .strength-segment{flex:1;height:3px;border-radius:2px;background:var(--border);transition:background .3s}
-        .status-chip{display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);font-size:10px;color:var(--text-dim);letter-spacing:1px;margin-top:18px}
-        .status-chip::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse-dot 2s ease-in-out infinite}
-
-        /* Auth messages */
-        .auth-msg{font-family:var(--font-mono);font-size:11px;padding:8px 12px;border-radius:var(--radius);margin-bottom:12px;display:none;letter-spacing:.5px}
-        .auth-msg.error{background:rgba(255,82,82,.1);border:1px solid rgba(255,82,82,.3);color:var(--red)}
-        .auth-msg.success{background:rgba(0,230,118,.1);border:1px solid rgba(0,230,118,.3);color:var(--green)}
-
-        /* Spinner */
-        .spinner{display:inline-block;width:12px;height:12px;border:2px solid rgba(0,0,0,.2);border-top-color:#000;border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
-        @keyframes spin{to{transform:rotate(360deg)}}
-
-        /* Responsive */
-        @media(max-width:820px){
-            .page-wrapper{grid-template-columns:1fr;max-width:460px;padding:0 16px}
-            .panel-left{border-right:1px solid var(--border);border-bottom:none;border-radius:var(--radius) var(--radius) 0 0;padding:28px 24px}
-            .panel-right{border-radius:0 0 var(--radius) var(--radius);padding:28px 24px}
-            .panel-headline h2{font-size:19px}
-            .feature-list{display:none}
-        }
-        @media(max-width:480px){.oauth-row{grid-template-columns:1fr}}
-    </style>
+  <noscript><style>.wrapper { display:none }</style></noscript>
 </head>
 <body>
 
-<div class="bg-grid"></div>
-<div class="bg-blob bg-blob-1"></div>
-<div class="bg-blob bg-blob-2"></div>
-<div class="bg-blob bg-blob-3"></div>
+<noscript>
+  <div style="font-family:sans-serif; text-align:center; padding:4rem; color:#374151;">
+    <h2>JavaScript Required</h2>
+    <p>Kore_data-ex requires JavaScript. Please enable it in your browser settings.</p>
+  </div>
+</noscript>
 
-<!-- Hidden radio inputs BEFORE .page-wrapper (required for CSS sibling selector) -->
-<input type="radio" id="tab-login"    name="auth-tab" checked>
-<input type="radio" id="tab-register" name="auth-tab">
+<div class="wrapper">
+  <div class="brand">
+    <div class="brand-icon">🔐</div>
+    <h1>Kore_data-ex</h1>
+    <p>Data Intelligence Platform</p>
+  </div>
 
-<div class="page-wrapper">
+  <div class="card">
 
-    <!-- LEFT — Branding -->
-    <aside class="panel-left">
-        <div class="corner-mark tl"></div>
-        <div class="corner-mark br"></div>
+    <!-- TABS -->
+    <div class="tabs" id="authTabs">
+      <button class="tab-btn active" onclick="switchTab('login')">Login</button>
+      <button class="tab-btn"        onclick="switchTab('register')">Register</button>
+    </div>
 
-        <div class="brand-logo">
-            <h1>Data Analyzer</h1>
-            <p>Exploratory Platform v2.0</p>
-            <div class="brand-badge">System Online</div>
+    <!-- ══ SCREEN 1: LOGIN (password) ══════════════════════════ -->
+    <div class="screen active" id="screen-login">
+      <div class="screen-title">Welcome back</div>
+      <div class="screen-sub">Login with your Login ID and password</div>
+
+      <div id="alert-login" class="alert"></div>
+
+      <div class="form-group">
+        <label for="loginIdentifier">Login ID</label>
+        <input type="text" id="loginIdentifier"
+               placeholder="e.g. KD123456"
+               autocomplete="username">
+      </div>
+
+      <div class="form-group">
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword"
+               placeholder="Enter your password"
+               autocomplete="current-password"
+               onkeydown="if(event.key==='Enter') handlePasswordLogin()">
+      </div>
+
+      <button class="btn btn-primary" onclick="handlePasswordLogin()">
+        Login
+      </button>
+
+      <div class="small-link" style="margin-top:14px">
+        <a onclick="gotoOTPLoginForm()">🔑 Login with OTP instead</a>
+        &nbsp;·&nbsp;
+        <a onclick="gotoForgotStep1()">Forgot Password?</a>
+      </div>
+      <div class="small-link" style="margin-top:6px">
+        Don't have an account? <a onclick="switchTab('register')">Register here</a>
+      </div>
+    </div>
+
+    <!-- ══ SCREEN 2: LOGIN WITH OTP FORM ════════════════════════ -->
+    <div class="screen" id="screen-login-otp-form">
+      <div class="screen-title">Login with OTP</div>
+      <div class="screen-sub">Enter your Login ID or email to receive a one-time code</div>
+
+      <div id="alert-login-otp" class="alert"></div>
+
+      <div class="form-group">
+        <label for="otpLoginIdentifier">Login ID or Email</label>
+        <input type="text" id="otpLoginIdentifier"
+               placeholder="Enter Login ID or email"
+               autocomplete="username">
+      </div>
+
+      <div class="form-group">
+        <label for="otpLoginEmail">Email Address</label>
+        <input type="email" id="otpLoginEmail"
+               placeholder="you@example.com"
+               autocomplete="email">
+      </div>
+
+      <button class="btn btn-primary" onclick="handleOTPLoginRequest()">
+        Send OTP
+      </button>
+      <button class="btn btn-ghost" onclick="gotoLoginPage()">&#8592; Back to Login</button>
+    </div>
+
+    <!-- ══ SCREEN 3: REGISTER ════════════════════════════════════ -->
+    <div class="screen" id="screen-register">
+      <div class="screen-title">Create Account</div>
+      <div class="screen-sub">Register to get your Login ID &amp; set your password</div>
+
+      <div id="alert-register" class="alert"></div>
+
+      <div class="field-row">
+        <div class="form-group">
+          <label for="regFirstName">First Name</label>
+          <input type="text" id="regFirstName" placeholder="John" autocomplete="given-name">
+        </div>
+        <div class="form-group">
+          <label for="regLastName">Last Name</label>
+          <input type="text" id="regLastName" placeholder="Doe" autocomplete="family-name">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="regEmail">Email Address</label>
+        <input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email">
+      </div>
+
+      <div class="form-group">
+        <label for="regPhone">Phone Number</label>
+        <input type="tel" id="regPhone" placeholder="+91 9876543210"
+               pattern="[+]?[0-9\s\-()]{7,15}" inputmode="tel" autocomplete="tel">
+      </div>
+
+      <div style="margin-bottom:18px">
+        <label style="display:block; font-size:12px; font-weight:500; color:var(--muted);
+                       letter-spacing:0.08em; text-transform:uppercase; margin-bottom:12px">
+          Send OTP via:
+        </label>
+        <div class="otp-method">
+          <button class="method-btn selected" id="regEmailBtn"
+                  onclick="selectRegMethod('email')">📧 Email</button>
+          <button class="method-btn" id="regPhoneBtn"
+                  onclick="selectRegMethod('phone')"
+                  title="📱 SMS OTP coming soon"
+                  style="opacity:0.5; cursor:not-allowed;">📱 Phone</button>
+        </div>
+      </div>
+
+      <button class="btn btn-primary" onclick="handleRegisterRequest()">
+        Register &amp; Send OTP
+      </button>
+      <div class="small-link">
+        Already have an account? <a onclick="switchTab('login')">Login</a>
+      </div>
+    </div>
+
+    <!-- ══ SCREEN 4: OTP VERIFY (register + OTP login) ══════════ -->
+    <div class="screen" id="screen-otp">
+      <div class="screen-title">Enter OTP</div>
+      <div class="screen-sub">
+        A 6-digit code has been sent to <strong><span id="otpTarget"></span></strong>
+      </div>
+
+      <div class="otp-demo-box" id="otpDemoBox" style="display:none">
+        🔔 Demo Mode — Your OTP:
+        <strong id="otpDemoCode">------</strong>
+        <small>In production this is sent via Email API</small>
+      </div>
+
+      <div id="alert-otp" class="alert"></div>
+
+      <div class="otp-boxes" role="group" aria-label="Enter 6-digit OTP">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp1" aria-label="Digit 1"
+               oninput="otpInput(this,null,'otp2')" onkeydown="otpKeydown(event,this,null,'otp2')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp2" aria-label="Digit 2"
+               oninput="otpInput(this,'otp1','otp3')" onkeydown="otpKeydown(event,this,'otp1','otp3')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp3" aria-label="Digit 3"
+               oninput="otpInput(this,'otp2','otp4')" onkeydown="otpKeydown(event,this,'otp2','otp4')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp4" aria-label="Digit 4"
+               oninput="otpInput(this,'otp3','otp5')" onkeydown="otpKeydown(event,this,'otp3','otp5')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp5" aria-label="Digit 5"
+               oninput="otpInput(this,'otp4','otp6')" onkeydown="otpKeydown(event,this,'otp4','otp6')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="otp6" aria-label="Digit 6"
+               oninput="otpInput(this,'otp5',null)" onkeydown="otpKeydown(event,this,'otp5',null)">
+      </div>
+
+      <div class="timer">Code expires in <span id="countdown">02:00</span></div>
+      <div style="text-align:center; margin-top:8px">
+        <button class="resend-link" id="resendBtn" onclick="resendOTP()">Resend OTP</button>
+      </div>
+
+      <button class="btn btn-primary" style="margin-top:20px"
+              onclick="handleVerifyOTP()">Verify OTP</button>
+      <button class="btn btn-ghost" onclick="goBack()">&#8592; Go Back</button>
+    </div>
+
+    <!-- ══ SCREEN 5: SET PASSWORD (after register OTP verified) ═ -->
+    <div class="screen" id="screen-set-password">
+      <div class="screen-title">Set Your Password</div>
+      <div class="screen-sub">You'll use this password every time you login</div>
+
+      <div id="alert-set-password" class="alert"></div>
+
+      <div class="form-group">
+        <label for="setPassword">Password</label>
+        <input type="password" id="setPassword"
+               placeholder="Min 8 characters"
+               autocomplete="new-password"
+               oninput="checkStrength(this.value,'strengthBar','strengthLabel','strengthWrap')">
+      </div>
+
+      <div id="strengthWrap" style="display:none; margin:-10px 0 16px">
+        <div style="height:4px; border-radius:2px; background:var(--border); overflow:hidden">
+          <div id="strengthBar" style="height:100%; width:0; transition:width 0.3s,background 0.3s"></div>
+        </div>
+        <div id="strengthLabel" style="font-size:11px; color:var(--muted); margin-top:4px"></div>
+      </div>
+
+      <div class="form-group">
+        <label for="setPasswordConfirm">Confirm Password</label>
+        <input type="password" id="setPasswordConfirm"
+               placeholder="Re-enter password"
+               autocomplete="new-password"
+               onkeydown="if(event.key==='Enter') handleSetPassword()">
+      </div>
+
+      <button class="btn btn-primary" onclick="handleSetPassword()">
+        Set Password &amp; Continue
+      </button>
+    </div>
+
+    <!-- ══ SCREEN 6: REGISTRATION SUCCESS ═══════════════════════ -->
+    <div class="screen" id="screen-reg-success">
+      <div style="text-align:center">
+        <div class="success-icon">&#10003;</div>
+        <div class="screen-title">Account Created!</div>
+        <div class="screen-sub">Save your Login ID below — you'll need it to login.</div>
+
+        <div class="login-id-badge">
+          <p>Your Login ID (save this!)</p>
+          <strong id="displayLoginID"></strong>
         </div>
 
-        <div class="panel-headline">
-            <h2><span>//</span> Analyze.<br><span>Visualize.</span><br>Decide.</h2>
-            <p>Upload any dataset — CSV, Excel, JSON — and get instant EDA, charts, outlier detection, and auto-insights in seconds.</p>
-            <ul class="feature-list">
-                <li><span class="feature-dot"></span>Automated EDA pipeline</li>
-                <li><span class="feature-dot v2"></span>Drag-and-drop dashboards</li>
-                <li><span class="feature-dot v3"></span>Missing value intelligence</li>
-                <li><span class="feature-dot v4"></span>Correlation &amp; outlier maps</li>
-            </ul>
+        <div id="alert-reg-success" class="alert"></div>
+
+        <button class="btn btn-primary" style="margin-top:16px" onclick="gotoLoginPage()">
+          Go to Login &#8594;
+        </button>
+      </div>
+    </div>
+
+    <!-- ══ SCREEN 7: FORGOT PW — STEP 1 (enter Login ID) ════════ -->
+    <div class="screen" id="screen-forgot-step1">
+      <div class="screen-title">Reset Password</div>
+      <div class="screen-sub">Enter your Login ID to begin the reset process</div>
+
+      <div id="alert-forgot-step1" class="alert"></div>
+
+      <div class="form-group">
+        <label for="forgotLoginID">Login ID</label>
+        <input type="text" id="forgotLoginID"
+               placeholder="e.g. KD123456"
+               autocomplete="username"
+               onkeydown="if(event.key==='Enter') handleForgotStep1()">
+      </div>
+
+      <button class="btn btn-primary" onclick="handleForgotStep1()">Continue</button>
+      <button class="btn btn-ghost" onclick="gotoLoginPage()">&#8592; Back to Login</button>
+    </div>
+
+    <!-- ══ SCREEN 8: FORGOT PW — STEP 2 (choose email/phone) ════ -->
+    <div class="screen" id="screen-forgot-step2">
+      <div class="screen-title">Send OTP</div>
+      <div class="screen-sub">Choose where to receive your reset code</div>
+
+      <div id="alert-forgot-step2" class="alert"></div>
+
+      <div style="margin-bottom:18px">
+        <label style="display:block; font-size:12px; font-weight:500; color:var(--muted);
+                       letter-spacing:0.08em; text-transform:uppercase; margin-bottom:12px">
+          Send OTP via:
+        </label>
+        <div class="otp-method">
+          <button class="method-btn selected" id="forgotEmailBtn"
+                  onclick="selectForgotMethod('email')">📧 Email</button>
+          <button class="method-btn" id="forgotPhoneBtn"
+                  onclick="selectForgotMethod('phone')"
+                  title="📱 SMS OTP coming soon"
+                  style="opacity:0.5; cursor:not-allowed;">📱 Phone</button>
         </div>
+      </div>
 
-        <div class="panel-footer">© 2025 Kore_data-ex · v2.0.0</div>
-    </aside>
+      <div class="form-group" id="forgotEmailGroup">
+        <label for="forgotEmail">Registered Email</label>
+        <input type="email" id="forgotEmail" placeholder="you@example.com" autocomplete="email">
+      </div>
 
-    <!-- RIGHT — Auth Forms -->
-    <section class="panel-right">
+      <div class="form-group" id="forgotPhoneGroup" style="display:none">
+        <label for="forgotPhone">Registered Phone</label>
+        <input type="tel" id="forgotPhone" placeholder="+91 9876543210" inputmode="tel">
+      </div>
 
-        <!-- Tab Switcher -->
-        <div class="tab-switcher" role="tablist" aria-label="Authentication">
-            <div class="tab-indicator" aria-hidden="true"></div>
-            <label class="tab-label" for="tab-login"    role="tab" aria-controls="loginForm">LOGIN</label>
-            <label class="tab-label" for="tab-register" role="tab" aria-controls="registerForm">REGISTER</label>
+      <button class="btn btn-primary" onclick="handleForgotStep2()">Send OTP</button>
+      <button class="btn btn-ghost" onclick="showScreen('screen-forgot-step1')">&#8592; Back</button>
+    </div>
+
+    <!-- ══ SCREEN 9: FORGOT PW — STEP 3 (enter OTP) ═════════════ -->
+    <div class="screen" id="screen-forgot-otp">
+      <div class="screen-title">Enter OTP</div>
+      <div class="screen-sub">
+        Reset code sent to <strong><span id="forgotOtpTarget"></span></strong>
+      </div>
+
+      <div class="otp-demo-box" id="forgotDemoBox" style="display:none">
+        🔔 Demo Mode — OTP: <strong id="forgotDemoCode">------</strong>
+      </div>
+
+      <div id="alert-forgot-otp" class="alert"></div>
+
+      <div class="otp-boxes" role="group" aria-label="Enter 6-digit OTP">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp1" aria-label="Digit 1"
+               oninput="otpInput(this,null,'fotp2')" onkeydown="otpKeydown(event,this,null,'fotp2')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp2" aria-label="Digit 2"
+               oninput="otpInput(this,'fotp1','fotp3')" onkeydown="otpKeydown(event,this,'fotp1','fotp3')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp3" aria-label="Digit 3"
+               oninput="otpInput(this,'fotp2','fotp4')" onkeydown="otpKeydown(event,this,'fotp2','fotp4')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp4" aria-label="Digit 4"
+               oninput="otpInput(this,'fotp3','fotp5')" onkeydown="otpKeydown(event,this,'fotp3','fotp5')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp5" aria-label="Digit 5"
+               oninput="otpInput(this,'fotp4','fotp6')" onkeydown="otpKeydown(event,this,'fotp4','fotp6')">
+        <input class="otp-box" type="text" inputmode="numeric" maxlength="1"
+               id="fotp6" aria-label="Digit 6"
+               oninput="otpInput(this,'fotp5',null)" onkeydown="otpKeydown(event,this,'fotp5',null)">
+      </div>
+
+      <div class="timer">Code expires in <span id="forgotCountdown">02:00</span></div>
+      <div style="text-align:center; margin-top:8px">
+        <button class="resend-link" id="forgotResendBtn" onclick="resendForgotOTP()">Resend OTP</button>
+      </div>
+
+      <button class="btn btn-primary" style="margin-top:20px"
+              onclick="handleForgotOTPVerify()">Verify OTP</button>
+      <button class="btn btn-ghost" onclick="showScreen('screen-forgot-step2')">&#8592; Back</button>
+    </div>
+
+    <!-- ══ SCREEN 10: FORGOT PW — STEP 4 (new password) ════════ -->
+    <div class="screen" id="screen-forgot-newpw">
+      <div class="screen-title">New Password</div>
+      <div class="screen-sub">Choose a strong new password (min 8 characters)</div>
+
+      <div id="alert-forgot-newpw" class="alert"></div>
+
+      <div class="form-group">
+        <label for="forgotNewPw">New Password</label>
+        <input type="password" id="forgotNewPw"
+               placeholder="Min 8 characters"
+               autocomplete="new-password"
+               oninput="checkStrength(this.value,'strengthBar2','strengthLabel2','strengthWrap2')">
+      </div>
+
+      <div id="strengthWrap2" style="display:none; margin:-10px 0 16px">
+        <div style="height:4px; border-radius:2px; background:var(--border); overflow:hidden">
+          <div id="strengthBar2" style="height:100%; width:0; transition:width 0.3s,background 0.3s"></div>
         </div>
+        <div id="strengthLabel2" style="font-size:11px; color:var(--muted); margin-top:4px"></div>
+      </div>
 
-        <!-- Shared error / success messages -->
-        <div id="authError"   class="auth-msg error"></div>
-        <div id="authSuccess" class="auth-msg success"></div>
+      <div class="form-group">
+        <label for="forgotConfirmPw">Confirm Password</label>
+        <input type="password" id="forgotConfirmPw"
+               placeholder="Re-enter password"
+               autocomplete="new-password"
+               onkeydown="if(event.key==='Enter') handleForgotNewPassword()">
+      </div>
 
-        <!-- ══════════════════════════════
-             FORM: LOGIN
-        ══════════════════════════════ -->
-        <form id="loginForm" class="form-panel" autocomplete="on" aria-label="Login form">
+      <button class="btn btn-primary" onclick="handleForgotNewPassword()">
+        Save New Password
+      </button>
+    </div>
 
-            <div class="form-header">
-                <h3>// WELCOME_BACK</h3>
-                <p>Enter your credentials to access your workspace</p>
-            </div>
+    <!-- ══ SCREEN 11: FORGOT PW SUCCESS ═════════════════════════ -->
+    <div class="screen" id="screen-forgot-success">
+      <div style="text-align:center">
+        <div class="success-icon">&#10003;</div>
+        <div class="screen-title">Password Reset!</div>
+        <div class="screen-sub">Your new password has been saved. You can now login with it.</div>
+        <button class="btn btn-primary" style="margin-top:16px" onclick="gotoLoginPage()">
+          Go to Login &#8594;
+        </button>
+      </div>
+    </div>
 
-            <div class="form-group">
-                <label class="form-label" for="loginEmail">Email Address</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">✉</span>
-                    <input type="email" id="loginEmail" name="email" class="form-input"
-                           placeholder="you@example.com" autocomplete="email" required>
-                </div>
-            </div>
+  </div><!-- /card -->
+</div><!-- /wrapper -->
 
-            <div class="form-group">
-                <label class="form-label" for="loginPassword">Password</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">🔒</span>
-                    <input type="password" id="loginPassword" name="password" class="form-input has-eye"
-                           placeholder="Enter your password" autocomplete="current-password" required>
-                    <span class="input-icon-right" data-toggle-pw="loginPassword" title="Show/hide password">👁</span>
-                </div>
-            </div>
+<!-- Particle Network — load BEFORE app.js so canvas exists on DOM ready -->
+<script src="/static/Js/particle-network.js"></script>
+<script src="/static/Js/app.js"></script>
 
-            <div class="form-row-inline">
-                <label class="checkbox-label">
-                    <input type="checkbox" name="remember" value="1"> Remember me
-                </label>
-                <a href="#" class="link-dim">Forgot password?</a>
-            </div>
-
-            <button type="submit" id="loginBtn" class="btn-submit">
-                <span id="loginBtnText">→ ACCESS WORKSPACE</span>
-            </button>
-
-            <div class="divider"><span>OR CONTINUE WITH</span></div>
-            <div class="oauth-row">
-                <a href="#" class="btn-oauth"><span class="oauth-icon">G</span>Google</a>
-                <a href="#" class="btn-oauth"><span class="oauth-icon">⊞</span>Microsoft</a>
-            </div>
-
-            <div class="status-chip">Secure connection · TLS 1.3</div>
-        </form>
-
-        <!-- ══════════════════════════════
-             FORM: REGISTER
-        ══════════════════════════════ -->
-        <form id="registerForm" class="form-panel" autocomplete="on" aria-label="Registration form">
-
-            <div class="form-header">
-                <h3>// CREATE_ACCOUNT</h3>
-                <p>Start analyzing your data — free forever</p>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="regName">Full Name</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">👤</span>
-                    <input type="text" id="regName" name="full_name" class="form-input"
-                           placeholder="Your full name" autocomplete="name" required>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="regEmail">Email Address</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">✉</span>
-                    <input type="email" id="regEmail" name="email" class="form-input"
-                           placeholder="you@example.com" autocomplete="email" required>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="regPassword">Password</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">🔒</span>
-                    <input type="password" id="regPassword" name="password" class="form-input has-eye"
-                           placeholder="Create a strong password" autocomplete="new-password" required>
-                    <span class="input-icon-right" data-toggle-pw="regPassword" title="Show/hide password">👁</span>
-                </div>
-                <div class="strength-bar" aria-label="Password strength">
-                    <div class="strength-segment" id="str1"></div>
-                    <div class="strength-segment" id="str2"></div>
-                    <div class="strength-segment" id="str3"></div>
-                    <div class="strength-segment" id="str4"></div>
-                </div>
-            </div>
-
-            <div class="form-group">
-                <label class="form-label" for="regConfirm">Confirm Password</label>
-                <div class="input-wrap">
-                    <span class="input-icon" aria-hidden="true">🔑</span>
-                    <input type="password" id="regConfirm" name="confirm_password" class="form-input has-eye"
-                           placeholder="Repeat your password" autocomplete="new-password" required>
-                    <span class="input-icon-right" data-toggle-pw="regConfirm" title="Show/hide password">👁</span>
-                </div>
-            </div>
-
-            <p class="terms-line">
-                By creating an account you agree to our <a href="/terms">Terms of Service</a>
-                and <a href="/privacy">Privacy Policy</a>.
-            </p>
-
-            <button type="submit" id="registerBtn" class="btn-submit">
-                <span id="registerBtnText">→ CREATE ACCOUNT</span>
-            </button>
-
-            <div class="divider"><span>OR CONTINUE WITH</span></div>
-            <div class="oauth-row">
-                <a href="#" class="btn-oauth"><span class="oauth-icon">G</span>Google</a>
-                <a href="#" class="btn-oauth"><span class="oauth-icon">⊞</span>Microsoft</a>
-            </div>
-
-            <div class="status-chip">Secure connection · TLS 1.3</div>
-        </form>
-
-    </section>
-
-</div>
-
-<script src="/static/Js/auth.js"></script>
 </body>
 </html>
