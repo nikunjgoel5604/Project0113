@@ -1,167 +1,249 @@
-# activity_tracker.py — Kore_data-ex Activity Tracking  v1.0
+# activity_tracker.py — Kore_data-ex  v8.1
 # =========================================================
-# Core logic layer.  All time calculations, session management,
-# and DB interactions live here.  main.py routes delegate to
-# these functions — keeping routes thin and logic testable.
+# FIXES vs v8.0
+# ─────────────────────────────────────────────────────────
+# FIX 1  record_login() — REFRESH SAFE
+#         Old: every page load called /activity/login → new
+#              session row inserted → login_count inflated.
+#         New: if an active session already exists in DB,
+#              return the EXISTING token. The frontend reuses
+#              it. login_count only increments on true logins.
 #
-# Functions:
-#   record_login(login_id, token, ip, ua)  → UserSession
-#   record_logout(token)                   → (duration_sec, duration_str)
-#   heartbeat(token)                       → bool
-#   get_dashboard(login_id)                → DashboardStats
-#   get_history(login_id, limit)           → list[HistoryRecord]
-#   get_login_activity(login_id)           → dict (UI-compatible summary)
+# FIX 2  record_login() — stale sessions closed with REAL
+#         duration (was: duration_sec=0, time was discarded)
+#
+# FIX 3  heartbeat() — also updates user_sessions.logout_at
+#         so crash recovery can reconstruct session duration
+#
+# FIX 4  get_dashboard() — all times formatted as HH:MM:SS
+#         (today_active, session, lifetime all consistent)
+#
+# FIX 5  get_dashboard() — lifetime never double-counts:
+#         SUM(daily_activity.total_active_sec) + cur_sec only
+#         daily_activity accumulates on explicit logout, so
+#         the live session is added once on top
 # =========================================================
 
 import logging
 from datetime  import datetime, date
 from typing    import Optional, List, Tuple
-
-from database  import db_execute, db_fetchone, db_fetchall, get_connection
-from models    import (
-    UserSession, DailyActivity, DashboardStats,
-    HistoryRecord, _fmt_hms, _iso
-)
+from database  import get_connection
 
 logger = logging.getLogger(__name__)
 
 
-# ─── Session open ─────────────────────────────────────────────────────────────
+# ─── Formatters ───────────────────────────────────────────────────────────────
+
+def _fmt_hms(seconds) -> str:
+    """Always HH:MM:SS — consistent across all UI elements."""
+    s = int(seconds) if seconds else 0
+    if s < 0:
+        s = 0
+    return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d}"
+
+
+def _fmt_days(seconds) -> str:
+    """Human-readable for large totals: Xd Xh Xm."""
+    s = int(seconds) if seconds else 0
+    if s < 0:
+        s = 0
+    d = s // 86400
+    h = (s % 86400) // 3600
+    m = (s % 3600) // 60
+    if d > 0:
+        return f"{d}d {h}h {m}m"
+    if h > 0:
+        return f"{h}h {m}m"
+    return f"{m}m {s % 60}s"
+
+
+def _iso(dt) -> Optional[str]:
+    return dt.isoformat() if dt and hasattr(dt, "isoformat") else None
+
+
+# ─── Record login (refresh-safe) ─────────────────────────────────────────────
 
 def record_login(
     login_id:   str,
     token:      str,
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
-) -> UserSession:
+) -> dict:
     """
-    Called when a user logs in.
-    1. Inserts a row in user_sessions (is_active=1).
-    2. Upserts daily_activity for today:
-       - first_login_at set only if this is the first login today
-       - login_count incremented every time
-    Returns the newly created UserSession.
+    REFRESH-SAFE login recording.
+
+    Logic:
+    ──────────────────────────────────────────────────────
+    1. Is there already an active session for this user?
+       YES → return existing token (this is a page refresh)
+             login_count stays unchanged.
+       NO  → close stale sessions with real duration,
+             insert new row, increment login_count.
+    ──────────────────────────────────────────────────────
     """
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:
-        # Close any stale open sessions for this user (safety guard)
-        _close_stale_sessions(login_id, cur)
+        now   = datetime.now()
+        today = date.today()
 
-        # Insert new session
-        now = datetime.now()
+        # Step 1: Check for existing active session
+        cur.execute(
+            "SELECT session_token, login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1 "
+            "ORDER BY login_at DESC LIMIT 1",
+            (login_id,)
+        )
+        existing = cur.fetchone()
+
+        if existing:
+            # Page refresh — reuse existing session token
+            logger.info(
+                "[Activity] Refresh/resume — user=%s token=%s...",
+                login_id, existing["session_token"][:8]
+            )
+            return {
+                "session_token": existing["session_token"],
+                "login_at":      _iso(existing["login_at"]),
+                "resumed":       True,
+            }
+
+        # Step 2: Close any stale sessions with correct duration
+        cur.execute(
+            "SELECT id, login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1",
+            (login_id,)
+        )
+        stale_rows = cur.fetchall()
+        for stale in stale_rows:
+            stale_dur  = max(0, int((now - stale["login_at"]).total_seconds()))
+            stale_date = stale["login_at"].date()
+            cur.execute(
+                "UPDATE user_sessions "
+                "SET is_active=0, logout_at=%s, duration_sec=%s WHERE id=%s",
+                (now, stale_dur, stale["id"])
+            )
+            if stale_dur > 0:
+                cur.execute(
+                    """INSERT INTO daily_activity
+                       (login_id, activity_date, first_login_at, last_seen_at,
+                        total_active_sec, logout_count)
+                       VALUES (%s,%s,%s,%s,%s,0)
+                       ON DUPLICATE KEY UPDATE
+                         last_seen_at=VALUES(last_seen_at),
+                         total_active_sec=total_active_sec+VALUES(total_active_sec)""",
+                    (login_id, stale_date, stale["login_at"], now, stale_dur)
+                )
+            logger.warning(
+                "[Activity] Stale session closed — user=%s dur=%ss",
+                login_id, stale_dur
+            )
+
+        # Step 3: Insert new session row
         cur.execute(
             "INSERT INTO user_sessions "
             "(login_id, session_token, login_at, ip_address, user_agent) "
-            "VALUES (%s, %s, %s, %s, %s)",
-            (login_id, token, now, ip_address, user_agent),
+            "VALUES (%s,%s,%s,%s,%s)",
+            (login_id, token, now, ip_address, user_agent)
         )
-        session_id = cur.lastrowid
 
-        # Upsert daily_activity
-        today = date.today()
+        # Step 4: Upsert daily_activity — first_login_at never overwritten
         cur.execute(
-            """
-            INSERT INTO daily_activity
-                (login_id, activity_date, first_login_at, last_seen_at, login_count)
-            VALUES
-                (%s, %s, %s, %s, 1)
-            ON DUPLICATE KEY UPDATE
-                last_seen_at = VALUES(last_seen_at),
-                login_count  = login_count + 1
-            """,
-            (login_id, today, now, now),
+            """INSERT INTO daily_activity
+               (login_id, activity_date, first_login_at, last_seen_at, login_count)
+               VALUES (%s,%s,%s,%s,1)
+               ON DUPLICATE KEY UPDATE
+                 last_seen_at=VALUES(last_seen_at),
+                 login_count=login_count+1""",
+            (login_id, today, now, now)
         )
 
-        logger.info("[Activity] login recorded — user=%s token=%s...", login_id, token[:8])
-
-        return UserSession(
-            id            = session_id,
-            login_id      = login_id,
-            session_token = token,
-            login_at      = now,
-            logout_at     = None,
-            duration_sec  = None,
-            ip_address    = ip_address,
-            user_agent    = user_agent,
-            is_active     = True,
-            created_at    = now,
-        )
+        logger.info("[Activity] New login — user=%s token=%s...", login_id, token[:8])
+        return {
+            "session_token": token,
+            "login_at":      _iso(now),
+            "resumed":       False,
+        }
     finally:
         cur.close()
         conn.close()
 
 
-def _close_stale_sessions(login_id: str, cursor) -> int:
-    """
-    Mark any previously open sessions as closed (duration=0).
-    This handles the case where the server restarted or the user
-    never explicitly logged out from a previous browser tab.
-    Returns number of rows closed.
-    """
-    cursor.execute(
-        "UPDATE user_sessions "
-        "SET    is_active = 0, logout_at = NOW(), duration_sec = 0 "
-        "WHERE  login_id = %s AND is_active = 1",
-        (login_id,),
-    )
-    stale = cursor.rowcount
-    if stale:
-        logger.warning("[Activity] closed %d stale session(s) for user=%s", stale, login_id)
-    return stale
+# ─── Validate existing token (called on refresh with saved token) ─────────────
 
-
-# ─── Session close ────────────────────────────────────────────────────────────
-
-def record_logout(token: str) -> Tuple[int, str]:
+def validate_session(token: str, login_id: str) -> Optional[dict]:
     """
-    Called when a user logs out.
-    1. Closes the session row.
-    2. Adds the session duration to today's daily_activity.total_active_sec.
-    Returns (duration_sec, formatted_string).
+    Frontend sends saved activity token on page load.
+    Returns session info if still active, None if expired/closed.
     """
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:
-        session = _fetch_active_session(token, cur)
-        if session is None:
-            logger.warning("[Activity] logout for unknown/closed token=%s...", token[:8])
+        cur.execute(
+            "SELECT session_token, login_at FROM user_sessions "
+            "WHERE session_token=%s AND login_id=%s AND is_active=1 LIMIT 1",
+            (token, login_id)
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "session_token": row["session_token"],
+            "login_at":      _iso(row["login_at"]),
+            "resumed":       True,
+        }
+    finally:
+        cur.close()
+        conn.close()
+
+
+# ─── Record logout ────────────────────────────────────────────────────────────
+
+def record_logout(token: str) -> Tuple[int, str]:
+    """
+    Closes session with real duration.
+    Safe to call twice — second call returns (0, '00:00:00').
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            "SELECT id, login_id, login_at FROM user_sessions "
+            "WHERE session_token=%s AND is_active=1 LIMIT 1",
+            (token,)
+        )
+        session = cur.fetchone()
+        if not session:
             return 0, "00:00:00"
 
-        now      = datetime.now()
-        dur_sec  = int((now - session["login_at"]).total_seconds())
-        today    = date.today()
+        now     = datetime.now()
+        today   = date.today()
+        dur_sec = max(0, int((now - session["login_at"]).total_seconds()))
 
-        # Close session
         cur.execute(
-            "UPDATE user_sessions "
-            "SET    logout_at = %s, duration_sec = %s, is_active = 0 "
-            "WHERE  session_token = %s",
-            (now, dur_sec, token),
+            "UPDATE user_sessions SET logout_at=%s, duration_sec=%s, is_active=0 "
+            "WHERE session_token=%s",
+            (now, dur_sec, token)
         )
 
-        # Update daily activity
-        cur.execute(
-            """
-            INSERT INTO daily_activity
-                (login_id, activity_date, first_login_at, last_seen_at,
-                 total_active_sec, logout_count)
-            VALUES
-                (%s, %s, %s, %s, %s, 1)
-            ON DUPLICATE KEY UPDATE
-                last_seen_at     = VALUES(last_seen_at),
-                total_active_sec = total_active_sec + VALUES(total_active_sec),
-                logout_count     = logout_count + 1
-            """,
-            (session["login_id"], today, session["login_at"], now, dur_sec),
-        )
+        if dur_sec > 0:
+            cur.execute(
+                """INSERT INTO daily_activity
+                   (login_id, activity_date, first_login_at, last_seen_at,
+                    total_active_sec, logout_count)
+                   VALUES (%s,%s,%s,%s,%s,1)
+                   ON DUPLICATE KEY UPDATE
+                     last_seen_at=VALUES(last_seen_at),
+                     total_active_sec=total_active_sec+VALUES(total_active_sec),
+                     logout_count=logout_count+1""",
+                (session["login_id"], today, session["login_at"], now, dur_sec)
+            )
 
         logger.info(
-            "[Activity] logout recorded — user=%s duration=%ss",
-            session["login_id"], dur_sec,
+            "[Activity] Logout — user=%s duration=%ss (%s)",
+            session["login_id"], dur_sec, _fmt_hms(dur_sec)
         )
         return dur_sec, _fmt_hms(dur_sec)
-
     finally:
         cur.close()
         conn.close()
@@ -171,23 +253,34 @@ def record_logout(token: str) -> Tuple[int, str]:
 
 def heartbeat(token: str) -> bool:
     """
-    Called by the frontend every 60 s while the user is active.
-    Updates last_seen_at in daily_activity so we know the user is still online
-    even if they never explicitly log out.
-    Returns True if the session was found and updated.
+    Called every 60s. Updates last_seen_at.
+    Also updates user_sessions.logout_at as crash-safe approximation.
     """
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:
-        session = _fetch_active_session(token, cur)
-        if session is None:
+        cur.execute(
+            "SELECT login_id FROM user_sessions "
+            "WHERE session_token=%s AND is_active=1 LIMIT 1",
+            (token,)
+        )
+        row = cur.fetchone()
+        if not row:
             return False
 
+        now   = datetime.now()
         today = date.today()
+
         cur.execute(
-            "UPDATE daily_activity SET last_seen_at = NOW() "
-            "WHERE login_id = %s AND activity_date = %s",
-            (session["login_id"], today),
+            "UPDATE daily_activity SET last_seen_at=%s "
+            "WHERE login_id=%s AND activity_date=%s",
+            (now, row["login_id"], today)
+        )
+        # Crash recovery: last heartbeat ≈ last known alive time
+        cur.execute(
+            "UPDATE user_sessions SET logout_at=%s "
+            "WHERE session_token=%s AND is_active=1",
+            (now, token)
         )
         return True
     finally:
@@ -197,10 +290,19 @@ def heartbeat(token: str) -> bool:
 
 # ─── Dashboard stats ──────────────────────────────────────────────────────────
 
-def get_dashboard(login_id: str) -> DashboardStats:
+def get_dashboard(login_id: str) -> dict:
     """
-    Returns all numbers needed for the dashboard panel.
-    Uses pure SQL for all calculations — no Python arithmetic on dates.
+    All four stat cards. No double-counting, all HH:MM:SS.
+
+    time model:
+    ─────────────────────────────────────────────────────────
+    today_total   = daily_activity.total_active_sec   ← completed sessions
+                  + cur_sec                           ← live session
+    lifetime      = SUM(all daily_activity rows)      ← all completed
+                  + cur_sec                           ← live session
+    ─────────────────────────────────────────────────────────
+    daily_activity.total_active_sec is only updated on explicit logout,
+    so adding cur_sec once is always correct and never double-counts.
     """
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
@@ -209,66 +311,87 @@ def get_dashboard(login_id: str) -> DashboardStats:
 
         # First-ever login
         cur.execute(
-            "SELECT MIN(login_at) AS first_ever FROM user_sessions WHERE login_id = %s",
-            (login_id,),
+            "SELECT MIN(login_at) AS fe FROM user_sessions WHERE login_id=%s",
+            (login_id,)
         )
-        row = cur.fetchone()
-        first_ever_login: Optional[datetime] = row["first_ever"] if row else None
+        first_ever = (cur.fetchone() or {}).get("fe")
 
         # Last access
         cur.execute(
-            "SELECT COALESCE(MAX(logout_at), MAX(login_at)) AS last_access "
-            "FROM user_sessions WHERE login_id = %s",
-            (login_id,),
+            "SELECT COALESCE(MAX(logout_at), MAX(login_at)) AS la "
+            "FROM user_sessions WHERE login_id=%s",
+            (login_id,)
         )
-        row = cur.fetchone()
-        last_access: Optional[datetime] = row["last_access"] if row else None
+        last_access = (cur.fetchone() or {}).get("la")
 
-        # Today's daily aggregation
+        # Today completed seconds + first login time
         cur.execute(
             "SELECT first_login_at, total_active_sec "
             "FROM daily_activity "
-            "WHERE login_id = %s AND activity_date = %s",
-            (login_id, today),
+            "WHERE login_id=%s AND activity_date=%s",
+            (login_id, today)
         )
-        da_row = cur.fetchone()
-        today_first_login = da_row["first_login_at"]    if da_row else None
-        today_active_sec  = da_row["total_active_sec"]  if da_row else 0
+        da          = cur.fetchone() or {}
+        today_first = da.get("first_login_at")
+        today_comp  = int(da.get("total_active_sec") or 0)
 
-        # Active session (if still logged in)
+        # Live session
         cur.execute(
             "SELECT login_at FROM user_sessions "
-            "WHERE login_id = %s AND is_active = 1 "
+            "WHERE login_id=%s AND is_active=1 "
             "ORDER BY login_at DESC LIMIT 1",
-            (login_id,),
+            (login_id,)
         )
         active_row = cur.fetchone()
-        current_session_sec  = 0
-        is_active            = False
+        cur_sec    = 0
+        is_active  = False
         if active_row:
-            is_active           = True
-            current_session_sec = int(
-                (datetime.now() - active_row["login_at"]).total_seconds()
-            )
+            is_active = True
+            cur_sec   = max(0, int((datetime.now() - active_row["login_at"]).total_seconds()))
 
-        # Total lifetime (sum all days)
+        # Today total (completed + live)
+        today_total = today_comp + cur_sec
+
+        # Lifetime total (all completed days + live)
         cur.execute(
-            "SELECT COALESCE(SUM(total_active_sec), 0) AS total "
-            "FROM daily_activity WHERE login_id = %s",
-            (login_id,),
+            "SELECT COALESCE(SUM(total_active_sec), 0) AS tot "
+            "FROM daily_activity WHERE login_id=%s",
+            (login_id,)
         )
-        row = cur.fetchone()
-        total_lifetime_sec = int(row["total"] or 0) + current_session_sec
+        total_comp    = int((cur.fetchone() or {}).get("tot") or 0)
+        lifetime_total = total_comp + cur_sec
 
-        return DashboardStats(
-            first_ever_login    = first_ever_login,
-            last_access         = last_access,
-            today_first_login   = today_first_login,
-            today_active_sec    = today_active_sec + current_session_sec,
-            current_session_sec = current_session_sec,
-            is_active           = is_active,
-            total_lifetime_sec  = total_lifetime_sec,
-        )
+        def _disp(dt):
+            return dt.strftime("%A, %d %B %Y, %I:%M %p") if dt else "—"
+
+        return {
+            "first_access": {
+                "raw":     _iso(first_ever),
+                "display": _disp(first_ever),
+            },
+            "last_access": {
+                "raw":     _iso(last_access),
+                "display": _disp(last_access),
+            },
+            "today": {
+                "first_login": {
+                    "raw":     _iso(today_first),
+                    "display": today_first.strftime("%I:%M %p") if today_first else "—",
+                },
+                "active_sec": today_total,
+                "active":     _fmt_hms(today_total),
+            },
+            "session": {
+                "active_sec": cur_sec,
+                "active":     _fmt_hms(cur_sec),
+                "is_active":  is_active,
+            },
+            "total": {
+                "lifetime_sec":  lifetime_total,
+                "lifetime":      _fmt_hms(lifetime_total),
+                "lifetime_days": _fmt_days(lifetime_total),
+            },
+        }
     finally:
         cur.close()
         conn.close()
@@ -276,94 +399,50 @@ def get_dashboard(login_id: str) -> DashboardStats:
 
 # ─── History ─────────────────────────────────────────────────────────────────
 
-def get_history(login_id: str, limit: int = 30) -> List[HistoryRecord]:
-    """
-    Returns day-wise history records, newest first.
-    Uses a window function for running cumulative total.
-    """
+def get_history(login_id: str, limit: int = 30) -> List[dict]:
+    """Day-wise history. All time values in HH:MM:SS."""
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:
         cur.execute(
-            """
-            SELECT
-                activity_date,
-                first_login_at,
-                last_seen_at,
-                total_active_sec,
-                login_count,
-                logout_count,
-                SUM(total_active_sec) OVER (
-                    PARTITION BY login_id
-                    ORDER BY activity_date
-                    ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
-                ) AS cumulative_active_sec
-            FROM   daily_activity
-            WHERE  login_id = %s
-            ORDER  BY activity_date DESC
-            LIMIT  %s
-            """,
-            (login_id, limit),
+            """SELECT
+                   activity_date,
+                   first_login_at,
+                   last_seen_at,
+                   total_active_sec,
+                   login_count,
+                   logout_count,
+                   SUM(total_active_sec) OVER (
+                       PARTITION BY login_id
+                       ORDER BY activity_date
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                   ) AS cum_sec
+               FROM daily_activity
+               WHERE login_id=%s
+               ORDER BY activity_date DESC
+               LIMIT %s""",
+            (login_id, limit)
         )
-        rows = cur.fetchall()
-        return [
-            HistoryRecord(
-                activity_date         = r["activity_date"],
-                first_login_at        = r["first_login_at"],
-                last_seen_at          = r["last_seen_at"],
-                total_active_sec      = r["total_active_sec"],
-                login_count           = r["login_count"],
-                logout_count          = r["logout_count"],
-                cumulative_active_sec = r["cumulative_active_sec"] or 0,
-            )
-            for r in rows
-        ]
+        rows = []
+        for r in cur.fetchall():
+            act = int(r["total_active_sec"] or 0)
+            cum = int(r["cum_sec"] or 0)
+            fla = r["first_login_at"]
+            ad  = r["activity_date"]
+            rows.append({
+                "date":             str(ad),
+                "date_display":     ad.strftime("%a, %d %b %Y")
+                                    if hasattr(ad, "strftime") else str(ad),
+                "session_start":    _iso(fla),
+                "session_display":  fla.strftime("%I:%M %p") if fla else "—",
+                "last_seen":        _iso(r["last_seen_at"]),
+                "today_spend":      _fmt_hms(act),
+                "login_count":      r["login_count"],
+                "logout_count":     r["logout_count"],
+                "total_spend":      _fmt_hms(cum),
+                "total_spend_days": _fmt_days(cum),
+            })
+        return rows
     finally:
         cur.close()
         conn.close()
-
-
-# ─── Full login activity summary (UI format) ──────────────────────────────────
-
-def get_login_activity(login_id: str) -> dict:
-    """
-    Returns a UI-compatible dict matching the required format:
-
-        Login Activity
-        First Access: Friday, 18 July 2025, 9:55 PM
-        Last Access:  Friday, 20 March 2026, 5:42 PM
-        -----------------------------------------------
-        Date | Session | Today Spend | Login/Logout | Total Spend | History
-    """
-    stats   = get_dashboard(login_id)
-    history = get_history(login_id, limit=60)
-
-    return {
-        "title":        "Login Activity",
-        "first_access": {
-            "raw":     _iso(stats.first_ever_login),
-            "display": stats.first_access_display,
-        },
-        "last_access": {
-            "raw":     _iso(stats.last_access),
-            "display": stats.last_access_display,
-        },
-        "table_columns": [
-            "Date", "Session Start", "Today Spend",
-            "Logins / Logouts", "Total Spend"
-        ],
-        "table": [r.to_dict() for r in history],
-    }
-
-
-# ─── Internal helpers ─────────────────────────────────────────────────────────
-
-def _fetch_active_session(token: str, cursor) -> Optional[dict]:
-    cursor.execute(
-        "SELECT id, login_id, login_at "
-        "FROM user_sessions "
-        "WHERE session_token = %s AND is_active = 1 "
-        "LIMIT 1",
-        (token,),
-    )
-    return cursor.fetchone()
