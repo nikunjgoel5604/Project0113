@@ -14,20 +14,6 @@
 # · /upload now also calls create_notification() after
 #   successful EDA so users get server-side notifications
 # · All other routes unchanged from v5.1
-<<<<<<< HEAD
-=======
-#
-# RAILWAY DEPLOY FIXES (3 changes only):
-# ─────────────────────────────────────────────────────────
-# FIX 1  Removed RuntimeError directory guard — was crashing
-#         the app on Railway before /health could respond.
-#         Replaced with logger.warning (safe, non-fatal).
-# FIX 2  Static/templates mount wrapped in os.path.isdir()
-#         check — prevents crash when paths don't exist.
-# FIX 3  /health route moved BEFORE page routes — Railway
-#         healthcheck must be reachable immediately even if
-#         DB is slow to connect on first boot.
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 # =========================================================
 
 # ══ sys.path fix — MUST be before ALL imports ════════════
@@ -48,11 +34,8 @@ from typing import Optional
 from dotenv import load_dotenv
 load_dotenv()
 
-<<<<<<< HEAD
 logger = logging.getLogger(__name__)
 
-=======
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 from fastapi import FastAPI, UploadFile, File, Request, HTTPException, Header
 from fastapi.responses import JSONResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -66,17 +49,7 @@ from database import init_db, db_fetchone, db_fetchall, db_execute
 from eda_engine import perform_eda
 import notification_engine as notif
 from simulation_engine import simulation_router
-<<<<<<< HEAD
 from activity_routes   import activity_router      # v8.0 activity tracking
-=======
-
-# FIX 1 (part): logging needed for the warning replacement
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(levelname)s - %(message)s",
-)
-logger = logging.getLogger(__name__)
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
@@ -90,11 +63,7 @@ async def lifespan(app: FastAPI):
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 
-<<<<<<< HEAD
 app = FastAPI(title="Kore_data-ex API", version="8.0", lifespan=lifespan)
-=======
-app = FastAPI(title="Kore_data-ex API", version="6.0", lifespan=lifespan)
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 app.add_middleware(
     CORSMiddleware,
@@ -103,21 +72,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-<<<<<<< HEAD
 # ─── Mount routers ────────────────────────────────────────────────────────────
 app.include_router(simulation_router)
 app.include_router(activity_router)   # v8.0: /activity/login, /logout, /dashboard, /history
-=======
-# ─── Mount simulation router ──────────────────────────────────────────────────
-app.include_router(simulation_router)
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 # ─── Static & Templates ───────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 TMPL_DIR   = os.path.join(BASE_DIR, "templates")
 
-<<<<<<< HEAD
 # Warn if directories are missing — do NOT raise RuntimeError here.
 # Raising before /health is registered prevents Railway healthcheck from responding.
 for _d, _name in [(STATIC_DIR, "backend/static"), (TMPL_DIR, "backend/templates")]:
@@ -127,20 +90,6 @@ if os.path.isdir(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TMPL_DIR) if os.path.isdir(TMPL_DIR) else None
 templates = Jinja2Templates(directory=TMPL_DIR)
-=======
-# FIX 1: Replaced RuntimeError with safe logger.warning.
-# FIX 2: Only mount/init if directories actually exist.
-# Original code crashed Railway before /health could respond.
-if not os.path.isdir(STATIC_DIR):
-    logger.warning("[Kore] static/ not found at: %s", STATIC_DIR)
-if not os.path.isdir(TMPL_DIR):
-    logger.warning("[Kore] templates/ not found at: %s", TMPL_DIR)
-
-if os.path.isdir(STATIC_DIR):
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
-
-templates = Jinja2Templates(directory=TMPL_DIR) if os.path.isdir(TMPL_DIR) else None
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 
 # ─── OTP / SMTP config ────────────────────────────────────────────────────────
@@ -288,45 +237,19 @@ class PerformanceMonitor:
         return round((time.time() - self.start_time) * 1000, 2)
 
 
-<<<<<<< HEAD
-=======
-# ─── FIX 3: /health BEFORE page routes ────────────────────────────────────────
-# Railway pings /health immediately on deploy. If it was defined after the
-# page routes (which depend on templates), Railway could time out waiting.
-# Moved here so it responds instantly regardless of anything else.
-
-@app.get("/health")
-def health():
-    return {
-        "status":    "healthy",
-        "version":   "6.0",
-        "db":        "MySQL",
-        "timestamp": datetime.now().isoformat(),
-    }
-
-
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 # ─── Page routes ──────────────────────────────────────────────────────────────
 
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request):
     if templates is None:
-<<<<<<< HEAD
         return HTMLResponse("<h1>Templates not found. Check server configuration.</h1>", status_code=500)
-=======
-        return HTMLResponse("<h1>Templates directory not found</h1>", status_code=500)
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     return templates.TemplateResponse("index.html", {"request": request})
 
 
 @app.get("/home", response_class=HTMLResponse)
 async def home(request: Request):
     if templates is None:
-<<<<<<< HEAD
         return HTMLResponse("<h1>Templates not found. Check server configuration.</h1>", status_code=500)
-=======
-        return HTMLResponse("<h1>Templates directory not found</h1>", status_code=500)
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     return templates.TemplateResponse("home.html", {"request": request})
 
 
@@ -742,7 +665,6 @@ async def code_run(body: CodeRunRequest, authorization: Optional[str] = Header(N
     }
 
 
-<<<<<<< HEAD
 # ─── Password Auth Routes (v8.0) ─────────────────────────────────────────────
 #
 #  FIX 1: PasswordLoginRequest now includes 'password' field (was missing → AttributeError)
@@ -756,23 +678,6 @@ async def code_run(body: CodeRunRequest, authorization: Optional[str] = Header(N
 #  POST /auth/forgot-password/verify-otp → verify and consume OTP
 #  POST /auth/reset-password             → save new hashed password (no OTP needed here)
 # ─────────────────────────────────────────────────────────────────────────────
-=======
-# ─── Stats ────────────────────────────────────────────────────────────────────
-
-@app.get("/stats")
-def stats():
-    uc = db_fetchone("SELECT COUNT(*) AS cnt FROM kore_users")
-    fc = db_fetchone("SELECT COUNT(*) AS cnt FROM uploaded_files")
-    return {
-        "total_users":   uc["cnt"] if uc else 0,
-        "total_uploads": fc["cnt"] if fc else 0,
-    }
-
-
-# ─── Entry point ──────────────────────────────────────────────────────────────
-
-# ─── Password Auth Routes (v7.0) ─────────────────────────────────────────────
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 import bcrypt as _bcrypt
 
@@ -782,7 +687,6 @@ class SetPasswordRequest(BaseModel):
     password: str
 
 
-<<<<<<< HEAD
 # FIX 1: 'password' field was missing — caused AttributeError on login
 class PasswordLoginRequest(BaseModel):
     identifier: str   # accepts login_id OR email
@@ -809,21 +713,6 @@ class ForgotSendOTPRequest(BaseModel):
 class ForgotVerifyOTPRequest(BaseModel):
     login_id: str
     otp_code: str
-=======
-class PasswordLoginRequest(BaseModel):
-    identifier: str   # login_id or email
-    password: str
-
-
-class ForgotPasswordRequest(BaseModel):
-    email: str
-
-
-class ResetPasswordRequest(BaseModel):
-    login_id: str
-    otp_code: str
-    new_password: str
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
 
 def _hash_password(plain: str) -> str:
@@ -839,12 +728,8 @@ def _verify_password(plain: str, hashed: str) -> bool:
 
 @app.post("/auth/set-password")
 def set_password(body: SetPasswordRequest):
-<<<<<<< HEAD
     """Save bcrypt password hash after OTP-verified registration."""
     if not body.password or len(body.password) < 8:
-=======
-    if len(body.password) < 8:
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
     user = db_fetchone(
         "SELECT login_id, is_verified FROM kore_users WHERE login_id = %s",
@@ -853,11 +738,7 @@ def set_password(body: SetPasswordRequest):
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
     if not user["is_verified"]:
-<<<<<<< HEAD
         raise HTTPException(status_code=403, detail="Account not verified. Please verify OTP first.")
-=======
-        raise HTTPException(status_code=403, detail="Account not verified. Verify OTP first.")
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     hashed = _hash_password(body.password)
     db_execute(
         "UPDATE kore_users SET password_hash = %s WHERE login_id = %s",
@@ -868,17 +749,13 @@ def set_password(body: SetPasswordRequest):
 
 @app.post("/auth/password-login")
 def password_login(body: PasswordLoginRequest):
-<<<<<<< HEAD
     """Login with Login ID or email + password. FIX 1: body.password now exists."""
-=======
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     identifier = body.identifier.strip()
     user = (
         db_fetchone("SELECT * FROM kore_users WHERE login_id = %s", (identifier,))
         or db_fetchone("SELECT * FROM kore_users WHERE email = %s", (identifier,))
     )
     if not user:
-<<<<<<< HEAD
         raise HTTPException(
             status_code=401,
             detail="Login ID not found. Please check and try again.",
@@ -894,16 +771,6 @@ def password_login(body: PasswordLoginRequest):
             status_code=401,
             detail="Incorrect password. Please try again.",
         )
-=======
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-    if not user.get("password_hash"):
-        raise HTTPException(
-            status_code=400,
-            detail="No password set. Use OTP login or set a password first.",
-        )
-    if not _verify_password(body.password, user["password_hash"]):
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     token = make_session_token(user["login_id"])
     return {
         "token":     token,
@@ -914,120 +781,30 @@ def password_login(body: PasswordLoginRequest):
     }
 
 
-<<<<<<< HEAD
 @app.post("/auth/forgot-password/check")
 def forgot_password_check(body: ForgotCheckRequest):
     """Step 1 — confirm login_id exists before asking for contact method."""
-=======
-@app.post("/auth/forgot-password")
-def forgot_password(body: ForgotPasswordRequest):
-    user = db_fetchone(
-        "SELECT * FROM kore_users WHERE email = %s",
-        (body.email.strip(),),
-    )
-    if not user:
-        raise HTTPException(
-            status_code=404,
-            detail="Email ID not registered with us.",
-        )
-    otp = _generate_otp()
-    _store_otp(user["login_id"], otp, "email", user["email"])
-    demo_otp = None
-    if DEMO_MODE:
-        demo_otp = otp
-    else:
-        _send_email_otp(user["email"], otp)
-    return {
-        "login_id": user["login_id"],
-        "sent_to":  user["email"],
-        **({"demo_otp": demo_otp} if demo_otp else {}),
-    }
-
-
-@app.post("/auth/reset-password")
-def reset_password(body: ResetPasswordRequest):
-    if len(body.new_password) < 8:
-        raise HTTPException(status_code=400, detail="Password must be at least 8 characters.")
-    otp_row = db_fetchone(
-        "SELECT * FROM otp_tokens "
-        "WHERE login_id = %s AND otp_code = %s "
-        "AND is_used = 0 AND expires_at > NOW() "
-        "ORDER BY id DESC LIMIT 1",
-        (body.login_id, body.otp_code),
-    )
-    if not otp_row:
-        raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
-    db_execute("UPDATE otp_tokens SET is_used = 1 WHERE id = %s", (otp_row["id"],))
-    hashed = _hash_password(body.new_password)
-    db_execute(
-        "UPDATE kore_users SET password_hash = %s WHERE login_id = %s",
-        (hashed, body.login_id),
-    )
-    return {"ok": True, "message": "Password reset successfully. You can now log in."}
-
-
-# ─── Forgot Password — 3-step flow (v8.0) ────────────────────────────────────
-#
-#  POST /auth/forgot-password/check      → verify login_id exists
-#  POST /auth/forgot-password/send-otp   → send reset OTP to chosen contact
-#  POST /auth/forgot-password/verify-otp → verify OTP (marks it used)
-#  POST /auth/reset-password             → already exists above, saves new password
-# ─────────────────────────────────────────────────────────────────────────────
-
-
-class ForgotCheckRequest(BaseModel):
-    login_id: str
-
-
-class ForgotSendOTPRequest(BaseModel):
-    login_id: str
-    method:   str = "email"   # 'email' | 'phone'
-    contact:  str
-
-
-class ForgotVerifyOTPRequest(BaseModel):
-    login_id: str
-    otp_code: str
-
-
-@app.post("/auth/forgot-password/check")
-def forgot_password_check(body: ForgotCheckRequest):
-    """Step 1 — confirm login_id exists in the database."""
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     user = db_fetchone(
         "SELECT login_id FROM kore_users WHERE login_id = %s",
         (body.login_id.strip(),),
     )
     if not user:
-<<<<<<< HEAD
         raise HTTPException(
             status_code=404,
             detail="Login ID not found. Please check and try again.",
         )
-=======
-        raise HTTPException(status_code=404, detail="Login ID not found. Please check and try again.")
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     return {"ok": True, "login_id": user["login_id"]}
 
 
 @app.post("/auth/forgot-password/send-otp")
 def forgot_password_send_otp(body: ForgotSendOTPRequest):
-<<<<<<< HEAD
     """Step 2 — validate contact belongs to this user, then send OTP."""
-=======
-    """Step 2 — send OTP to the user's chosen email/phone for password reset."""
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     user = db_fetchone(
         "SELECT * FROM kore_users WHERE login_id = %s",
         (body.login_id.strip(),),
     )
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
-<<<<<<< HEAD
-=======
-
-    # Validate the supplied contact belongs to this user
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     contact = body.contact.strip()
     if body.method == "email" and contact.lower() != user["email"].lower():
         raise HTTPException(
@@ -1039,29 +816,15 @@ def forgot_password_send_otp(body: ForgotSendOTPRequest):
             status_code=400,
             detail="This phone number is not registered with your account.",
         )
-<<<<<<< HEAD
     if body.method == "phone" and not DEMO_MODE:
         raise HTTPException(status_code=501, detail="SMS OTP is not yet available. Please use Email.")
     otp = _generate_otp()
     _store_otp(user["login_id"], otp, body.method, contact)
-=======
-
-    if body.method == "phone" and not DEMO_MODE:
-        raise HTTPException(status_code=501, detail="SMS OTP is not yet available. Please use Email.")
-
-    otp = _generate_otp()
-    _store_otp(user["login_id"], otp, body.method, contact)
-
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     demo_otp = None
     if DEMO_MODE:
         demo_otp = otp
     else:
         _send_email_otp(contact, otp)
-<<<<<<< HEAD
-=======
-
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     return {
         "ok":      True,
         "sent_to": contact,
@@ -1071,11 +834,7 @@ def forgot_password_send_otp(body: ForgotSendOTPRequest):
 
 @app.post("/auth/forgot-password/verify-otp")
 def forgot_password_verify_otp(body: ForgotVerifyOTPRequest):
-<<<<<<< HEAD
     """Step 3 — verify and consume OTP. Frontend then calls /auth/reset-password."""
-=======
-    """Step 3 — verify OTP. Does NOT create a session. Lets frontend proceed to reset-password."""
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     otp_row = db_fetchone(
         "SELECT * FROM otp_tokens "
         "WHERE login_id = %s AND otp_code = %s "
@@ -1085,15 +844,10 @@ def forgot_password_verify_otp(body: ForgotVerifyOTPRequest):
     )
     if not otp_row:
         raise HTTPException(status_code=400, detail="Invalid or expired OTP.")
-<<<<<<< HEAD
-=======
-
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     db_execute("UPDATE otp_tokens SET is_used = 1 WHERE id = %s", (otp_row["id"],))
     return {"ok": True, "message": "OTP verified. You can now set a new password."}
 
 
-<<<<<<< HEAD
 @app.post("/auth/reset-password")
 def reset_password(body: ResetPasswordRequest):
     """
@@ -1140,8 +894,6 @@ def stats():
 
 # ─── Entry point ──────────────────────────────────────────────────────────────
 
-=======
->>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
