@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # database.py — Kore_data-ex  v8.0
 # =========================================================
 # CHANGES vs v6.0
@@ -8,6 +9,17 @@
 #        · password_reset_log table added
 #        · purpose column migration on otp_tokens
 #        · All previous tables unchanged
+=======
+# database.py — Kore_data-ex  v6.0
+# =========================================================
+# CHANGES vs v5.1
+# ─────────────────────────────────────────────────────────
+# · init_db() now also creates user_notifications table
+#   (used by notification_engine.py)
+#
+# All fixes from v5.1 retained:
+# FIX 1  basicConfig() before getLogger()
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 # =========================================================
 
 import os
@@ -16,7 +28,10 @@ import logging
 
 import mysql.connector
 from mysql.connector import Error, pooling
+<<<<<<< HEAD
 from typing import Optional, List
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -51,6 +66,11 @@ def _get_password() -> str:
     return os.environ.get("MYSQLPASSWORD") or os.environ.get("DB_PASS") or ""
 
 
+<<<<<<< HEAD
+=======
+# ─── DB config dict ───────────────────────────────────────────────────────────
+
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 DB_CONFIG: dict = {
     "host":               _get_host(),
     "port":               _get_port(),
@@ -88,18 +108,31 @@ def _create_pool(retries: int = 5, delay: float = 2.0):
             )
             if attempt < retries:
                 time.sleep(delay * attempt)
+<<<<<<< HEAD
     logger.error("[DB] All %d pool-creation attempts failed.", retries)
+=======
+    logger.error("[DB] All %d pool-creation attempts failed — using direct connections.", retries)
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     return None
 
 
 connection_pool = _create_pool()
 
 
+<<<<<<< HEAD
+=======
+# ─── Public connection getter ─────────────────────────────────────────────────
+
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 def get_connection():
     try:
         if connection_pool:
             return connection_pool.get_connection()
+<<<<<<< HEAD
         logger.warning("[DB] Pool unavailable — opening direct connection.")
+=======
+        logger.warning("[DB] Pool unavailable — opening a direct connection.")
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         return mysql.connector.connect(**DB_CONFIG)
     except Error as exc:
         raise RuntimeError(f"[DB] Cannot obtain a database connection: {exc}") from exc
@@ -108,11 +141,21 @@ def get_connection():
 # ─── Schema init ──────────────────────────────────────────────────────────────
 
 def init_db() -> None:
+<<<<<<< HEAD
+=======
+    """
+    Create all application tables if they do not already exist.
+    Safe to call on every startup — CREATE TABLE IF NOT EXISTS is idempotent.
+    """
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     conn = get_connection()
     cur  = conn.cursor()
 
     try:
+<<<<<<< HEAD
         # ── kore_users ────────────────────────────────────────────────────────
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         cur.execute("""
             CREATE TABLE IF NOT EXISTS kore_users (
                 id          INT           NOT NULL AUTO_INCREMENT,
@@ -132,7 +175,10 @@ def init_db() -> None:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
+<<<<<<< HEAD
         # ── otp_tokens ────────────────────────────────────────────────────────
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         cur.execute("""
             CREATE TABLE IF NOT EXISTS otp_tokens (
                 id         INT                   NOT NULL AUTO_INCREMENT,
@@ -149,7 +195,10 @@ def init_db() -> None:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
+<<<<<<< HEAD
         # ── sessions (auth tokens) ────────────────────────────────────────────
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         cur.execute("""
             CREATE TABLE IF NOT EXISTS sessions (
                 id         INT         NOT NULL AUTO_INCREMENT,
@@ -163,7 +212,10 @@ def init_db() -> None:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
+<<<<<<< HEAD
         # ── uploaded_files ────────────────────────────────────────────────────
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         cur.execute("""
             CREATE TABLE IF NOT EXISTS uploaded_files (
                 id           INT          NOT NULL AUTO_INCREMENT,
@@ -180,7 +232,11 @@ def init_db() -> None:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
+<<<<<<< HEAD
         # ── user_notifications ────────────────────────────────────────────────
+=======
+        # ── v6.0: Notifications table ─────────────────────────────────────────
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         cur.execute("""
             CREATE TABLE IF NOT EXISTS user_notifications (
                 id             INT           NOT NULL AUTO_INCREMENT,
@@ -196,6 +252,7 @@ def init_db() -> None:
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         """)
 
+<<<<<<< HEAD
         # ── password_reset_log ────────────────────────────────────────────────
         cur.execute("""
             CREATE TABLE IF NOT EXISTS password_reset_log (
@@ -251,6 +308,8 @@ def init_db() -> None:
         """)
 
         # ── Indexes ───────────────────────────────────────────────────────────
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         indexes = [
             "CREATE INDEX idx_otp_active    ON otp_tokens(login_id, is_used)",
             "CREATE INDEX idx_otp_expires   ON otp_tokens(expires_at)",
@@ -261,17 +320,21 @@ def init_db() -> None:
             "CREATE INDEX idx_notif_user    ON user_notifications(login_id)",
             "CREATE INDEX idx_notif_unread  ON user_notifications(login_id, is_read)",
             "CREATE INDEX idx_notif_time    ON user_notifications(created_at)",
+<<<<<<< HEAD
             "CREATE INDEX idx_us_login_id   ON user_sessions(login_id)",
             "CREATE INDEX idx_us_login_at   ON user_sessions(login_at)",
             "CREATE INDEX idx_us_is_active  ON user_sessions(is_active)",
             "CREATE INDEX idx_us_date       ON user_sessions(login_id, login_at)",
             "CREATE INDEX idx_da_login_id   ON daily_activity(login_id)",
             "CREATE INDEX idx_da_date       ON daily_activity(activity_date)",
+=======
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
         ]
         for ddl in indexes:
             try:
                 cur.execute(ddl)
             except Error:
+<<<<<<< HEAD
                 pass  # index already exists — safe
 
         # ── Safe column migrations ─────────────────────────────────────────────
@@ -295,6 +358,22 @@ def init_db() -> None:
             pass
 
         logger.info("[DB] All tables ready (v8.0 — activity tracking included).")
+=======
+                pass   # index already exists — safe to ignore
+
+        # ── v7.0: Password column — safe ALTER (ignored if already exists) ──────
+        try:
+            cur.execute(
+                "ALTER TABLE kore_users "
+                "ADD COLUMN password_hash VARCHAR(255) NULL DEFAULT NULL "
+                "AFTER is_verified"
+            )
+            logger.info("[DB] password_hash column added to kore_users.")
+        except Error:
+            pass  # column already exists — safe to ignore
+
+        logger.info("[DB] Tables and indexes are ready (v7.0).")
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
     finally:
         cur.close()
@@ -303,7 +382,11 @@ def init_db() -> None:
 
 # ─── Query helpers ────────────────────────────────────────────────────────────
 
+<<<<<<< HEAD
 def db_fetchone(query: str, params: tuple = ()) -> Optional[dict]:
+=======
+def db_fetchone(query: str, params: tuple = ()) -> dict | None:
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:
@@ -314,7 +397,11 @@ def db_fetchone(query: str, params: tuple = ()) -> Optional[dict]:
         conn.close()
 
 
+<<<<<<< HEAD
 def db_fetchall(query: str, params: tuple = ()) -> List[dict]:
+=======
+def db_fetchall(query: str, params: tuple = ()) -> list[dict]:
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
     try:

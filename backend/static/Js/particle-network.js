@@ -20,6 +20,9 @@
 (function () {
   'use strict';
 
+  /* ══════════════════════════════════════════════════════════════
+     THEME PALETTES  — same colours, everything else dialled back
+  ══════════════════════════════════════════════════════════════ */
   const THEMES = {
     dark: {
       colors: [
@@ -28,17 +31,28 @@
         '#a78bfa', '#34d399', '#fb923c', '#38bdf8',
       ],
       count:        75,
-      dotRadius:    1.0,
-      dotOpacity:   0.50,
-      glowRadius:   3.2,
-      glowAlpha:    0.50,
-      linkDist:     130,
-      linkOpacity:  .20,
-      linkWidth:    0.7,
-      pulseAlpha:   0.10,
+
+      // ── Dot ──────────────────────────────────────────────────
+      dotRadius:    1.0,   // px  (near 1 px — barely visible)
+      dotOpacity:   0.50,   // very faint solid core
+
+      // ── Glow halo (radial gradient around dot) ────────────────
+      glowRadius:   3.2,    // multiplier of dotRadius  (tiny halo)
+      glowAlpha:    0.50,   // almost transparent
+
+      // ── Connecting lines ──────────────────────────────────────
+      linkDist:     130,    // px
+      linkOpacity:  0.30,   // very faint
+      linkWidth:    0.7,   // sub-pixel hairline
+
+      // ── Pulse ring ────────────────────────────────────────────
+      pulseAlpha:   0.10,   // nearly invisible
       pulseMaxR:    4.0,
+
+      // ── Speed ────────────────────────────────────────────────
       speedMult:    0.90,
     },
+
     light: {
       colors: [
         '#1d4ed8', '#065f46', '#b45309', '#6d28d9',
@@ -46,25 +60,36 @@
         '#5b21b6', '#0f766e', '#c2410c', '#0369a1',
       ],
       count:        65,
-      dotRadius:    1.0,
+
+      dotRadius:    1.0,   // even smaller in light mode
       dotOpacity:   0.8,
-      glowRadius:   2.0,
+
+      glowRadius:   2.0,    // barely any halo
       glowAlpha:    1.0,
+
       linkDist:     120,
-      linkOpacity:  .20,
+      linkOpacity:  .07,   // extremely faint in light mode
       linkWidth:    0.45,
-      pulseAlpha:   0.00,
+
+      pulseAlpha:   0.00,   // disabled in light mode
       pulseMaxR:    3.0,
+
       speedMult:    0.50,
     },
   };
 
+  /* ══════════════════════════════════════════════════════════════
+     BASE CONFIG
+  ══════════════════════════════════════════════════════════════ */
   const BASE = {
-    wobbleAmp:      0.12,
+    wobbleAmp:      0.12,   // gentler drift
     lerpSpeed:      0.045,
-    colorCycleBase: 0.0010,
+    colorCycleBase: 0.0010, // slower colour shift
   };
 
+  /* ══════════════════════════════════════════════════════════════
+     LERP STATE  (start from dark defaults)
+  ══════════════════════════════════════════════════════════════ */
   const D = THEMES.dark;
   const lv = {
     dotRadius:   D.dotRadius,
@@ -79,7 +104,12 @@
     speedMult:   D.speedMult,
   };
 
+  /* ══════════════════════════════════════════════════════════════
+     INIT
+  ══════════════════════════════════════════════════════════════ */
   function init() {
+
+    /* ── Canvas ──────────────────────────────────────────────── */
     const canvas = document.createElement('canvas');
     canvas.id = 'particle-bg-canvas';
     Object.assign(canvas.style, {
@@ -93,6 +123,7 @@
     document.body.insertBefore(canvas, document.body.firstChild);
     const ctx = canvas.getContext('2d');
 
+    /* ── Viewport ────────────────────────────────────────────── */
     let W = 0, H = 0;
     function resize() {
       W = canvas.width  = window.innerWidth;
@@ -101,12 +132,14 @@
     window.addEventListener('resize', resize, { passive: true });
     resize();
 
+    /* ── Theme detection ─────────────────────────────────────── */
     let themeKey = 'dark';
     function detectTheme() {
       const attr = document.documentElement.getAttribute('data-theme');
       if (attr === 'light') return 'light';
       if (attr === 'dark')  return 'dark';
-      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      return window.matchMedia('(prefers-color-scheme: light)').matches
+        ? 'light' : 'dark';
     }
     themeKey = detectTheme();
 
@@ -119,6 +152,7 @@
     window.matchMedia('(prefers-color-scheme: light)')
       .addEventListener('change', () => { themeKey = detectTheme(); pivotColors(); });
 
+    /* ── Particles ───────────────────────────────────────────── */
     let particles = [];
 
     function makeParticle() {
@@ -131,12 +165,15 @@
         y:  Math.random() * H,
         vx: Math.cos(angle) * spd,
         vy: Math.sin(angle) * spd,
+        // colour cycling
         ci,
         ni: (ci + 1 + ~~(Math.random() * (theme.colors.length - 2))) % theme.colors.length,
         ct: Math.random(),
         cs: BASE.colorCycleBase * (0.5 + Math.random() * 1.2),
+        // wobble
         wo: Math.random() * Math.PI * 2,
         ws: 0.005 + Math.random() * 0.009,
+        // pulse
         pp: Math.random() * Math.PI * 2,
         ps: 0.012 + Math.random() * 0.020,
       };
@@ -157,6 +194,7 @@
 
     buildParticles();
 
+    /* ── Colour helpers ─────────────────────────────────────── */
     function h2rgb(h) {
       return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
     }
@@ -170,6 +208,7 @@
     }
     function lerp(a, b, t) { return a + (b - a) * t; }
 
+    /* ── Pulse ring (near-invisible in light, very faint in dark) */
     function drawPulse(p, color) {
       if (lv.pulseAlpha < 0.003) return;
       const phase = (Math.sin(p.pp) + 1) * 0.5;
@@ -183,12 +222,16 @@
       ctx.stroke();
     }
 
+    /* ══════════════════════════════════════════════════════════
+       RENDER LOOP
+    ══════════════════════════════════════════════════════════ */
     function draw() {
       requestAnimationFrame(draw);
 
       const theme = THEMES[themeKey];
       const sp    = BASE.lerpSpeed;
 
+      /* Lerp all visual params toward current theme */
       lv.dotRadius   = lerp(lv.dotRadius,   theme.dotRadius,   sp);
       lv.dotOpacity  = lerp(lv.dotOpacity,  theme.dotOpacity,  sp);
       lv.glowRadius  = lerp(lv.glowRadius,  theme.glowRadius,  sp);
@@ -202,6 +245,7 @@
 
       ctx.clearRect(0, 0, W, H);
 
+      /* ── Update ──────────────────────────────────────────── */
       const nc = theme.colors.length;
       for (const p of particles) {
         p.ct += p.cs;
@@ -218,6 +262,7 @@
         if (p.y < -10) p.y = H + 10; else if (p.y > H + 10) p.y = -10;
       }
 
+      /* ── Lines (drawn first, behind dots) ───────────────── */
       if (lv.linkOpacity > 0.003) {
         const LD2 = lv.linkDist * lv.linkDist;
         ctx.save();
@@ -228,9 +273,11 @@
             const b  = particles[j];
             const dx = a.x - b.x, dy = a.y - b.y;
             if (dx * dx + dy * dy > LD2) continue;
+
             const dist  = Math.sqrt(dx*dx + dy*dy);
             const alpha = lv.linkOpacity * (1 - dist / lv.linkDist);
             if (alpha < 0.003) continue;
+
             const cA = theme.colors[a.ci];
             const cB = theme.colors[b.ci];
             const g  = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
@@ -247,14 +294,17 @@
         ctx.restore();
       }
 
+      /* ── Dots ────────────────────────────────────────────── */
       for (const p of particles) {
         const cCur  = theme.colors[p.ci];
         const cNext = theme.colors[p.ni];
         const dotHex  = p.ct < 0.5 ? cCur : cNext;
         const dotRgba = mix(cCur, cNext, p.ct, 1);
 
+        // Pulse ring (nearly invisible)
         drawPulse(p, dotHex);
 
+        // Tiny glow halo
         if (lv.glowAlpha > 0.005) {
           const gr   = lv.dotRadius * lv.glowRadius;
           const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, gr);
@@ -267,6 +317,7 @@
           ctx.fill();
         }
 
+        // ~1 px solid dot core
         ctx.beginPath();
         ctx.arc(p.x, p.y, lv.dotRadius, 0, Math.PI * 2);
         ctx.fillStyle   = dotRgba;
@@ -279,6 +330,7 @@
     draw();
   }
 
+  /* ── Run after DOM ready ─────────────────────────────────── */
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {

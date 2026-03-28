@@ -15,6 +15,7 @@
 
   <link rel="stylesheet" href="/static/css/theme.css">
 
+<<<<<<< HEAD
   <style>
     /* ── Particle canvas ── */
     #particle-bg-canvas {
@@ -118,17 +119,53 @@
     }
     @media (max-width: 600px) {
       .activity-hero { grid-template-columns: 1fr; }
+=======
+  <!-- ─── Particle canvas sits behind the app shell ─────────────────────── -->
+  <style>
+    #particle-bg-canvas {
+      z-index: 0 !important;
+      position: fixed !important;
+    }
+    /* app-shell is already a flex container; give it a higher z-index */
+    .app-shell {
+      position: relative;
+      z-index: 1;
+    }
+    /* Sidebar and main content need transparent or semi-transparent bg
+       so the particles show through subtly on the open areas */
+    #sidebar {
+      background: rgba(13, 21, 32, 0.92);
+      backdrop-filter: blur(12px);
+    }
+    [data-theme="light"] #sidebar {
+      background: rgba(255, 255, 255, 0.88);
+    }
+    .header-bar {
+      background: rgba(13, 21, 32, 0.88);
+      backdrop-filter: blur(10px);
+    }
+    [data-theme="light"] .header-bar {
+      background: rgba(255, 255, 255, 0.85);
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     }
   </style>
 </head>
 <body>
 <div class="app-shell">
 
+<<<<<<< HEAD
+=======
+  <!-- Sidebar Overlay (mobile) -->
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
   <div id="sidebar-overlay"></div>
 
   <!-- ─── Sidebar ──────────────────────────────────────────────────────────── -->
   <aside id="sidebar" role="navigation" aria-label="Main navigation">
 
+<<<<<<< HEAD
+=======
+    <!-- Logo -->
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     <div class="sidebar-header">
       <div class="sidebar-logo">
         <div class="logo-mark">K∂</div>
@@ -138,6 +175,10 @@
       </div>
     </div>
 
+<<<<<<< HEAD
+=======
+    <!-- User Card -->
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     <div class="sidebar-user">
       <div class="user-avatar" id="sidebar-avatar"
            onclick="openAccountModal()" title="Account settings">?</div>
@@ -147,12 +188,17 @@
       </div>
     </div>
 
+<<<<<<< HEAD
+=======
+    <!-- Navigation -->
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     <nav class="sidebar-nav">
 
       <!-- Workspace -->
       <div class="sidebar-group">
         <div class="sidebar-group-header">
           <span>Workspace</span><span class="group-arrow">▾</span>
+<<<<<<< HEAD
         </div>
         <div class="group-items">
           <div class="nav-item active" data-section="workspaces">
@@ -625,9 +671,23 @@
             <div class="act-icon">📆</div>
             <div class="act-val" id="act-total-days-val">—</div>
             <div class="act-label">Total (Days)</div>
+=======
+        </div>
+        <div class="group-items">
+          <div class="nav-item active" data-section="workspaces">
+            <span class="nav-icon">📁</span>Workspaces
+          </div>
+          <div class="nav-item" data-section="upload">
+            <span class="nav-icon">⬆</span>Upload Dataset
+          </div>
+          <div class="nav-item" data-section="recycle-bin">
+            <span class="nav-icon">🗑</span>Recycle Bin
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
           </div>
         </div>
+      </div>
 
+<<<<<<< HEAD
         <!-- First / Last access cards -->
         <div class="activity-hero">
           <div class="activity-access-card">
@@ -653,8 +713,39 @@
           <button class="btn-export" onclick="_actRefresh()" style="margin-left:auto;">
             ↻ Refresh
           </button>
+=======
+      <!-- Analysis -->
+      <div class="sidebar-group">
+        <div class="sidebar-group-header">
+          <span>Analysis</span><span class="group-arrow">▾</span>
         </div>
+        <div class="group-items">
+          <div class="nav-item" data-section="overview">
+            <span class="nav-icon">📊</span>Overview
+          </div>
+          <div class="nav-item" data-section="view-data">
+            <span class="nav-icon">🔍</span>View Dataset
+          </div>
+          <div class="nav-item" data-section="quality">
+            <span class="nav-icon">✅</span>Data Quality
+          </div>
+          <div class="nav-item" data-section="structure">
+            <span class="nav-icon">📐</span>Structure
+          </div>
+          <div class="nav-item" data-section="missing">
+            <span class="nav-icon">⚠️</span>Missing Values
+          </div>
+          <div class="nav-item" data-section="value-counts">
+            <span class="nav-icon">🔢</span>Value Counts
+          </div>
+          <div class="nav-item" data-section="eda-accuracy">
+            <span class="nav-icon">🎯</span>EDA Accuracy
+          </div>
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
+        </div>
+      </div>
 
+<<<<<<< HEAD
         <div id="activity-history-content">
           <div class="empty-state">
             <div class="empty-icon">🕒</div>
@@ -664,6 +755,396 @@
 
       </section>
       <!-- ══ END LOGIN ACTIVITY ═══════════════════════════════════════════════ -->
+=======
+      <!-- Visualisation -->
+      <div class="sidebar-group">
+        <div class="sidebar-group-header">
+          <span>Visualisation</span><span class="group-arrow">▾</span>
+        </div>
+        <div class="group-items">
+          <div class="nav-item" data-section="charts">
+            <span class="nav-icon">📈</span>Charts
+          </div>
+          <div class="nav-item" data-section="correlation">
+            <span class="nav-icon">🔗</span>Correlation
+          </div>
+          <div class="nav-item" data-section="pivot">
+            <span class="nav-icon">🔄</span>Pivot Table
+          </div>
+        </div>
+      </div>
+
+      <!-- Intelligence -->
+      <div class="sidebar-group">
+        <div class="sidebar-group-header">
+          <span>Intelligence</span><span class="group-arrow">▾</span>
+        </div>
+        <div class="group-items">
+          <div class="nav-item" data-section="insights">
+            <span class="nav-icon">💡</span>Insights
+          </div>
+          <div class="nav-item" data-section="nlp">
+            <span class="nav-icon">🧠</span>NLP Analytics
+          </div>
+          <div class="nav-item" data-section="predict">
+            <span class="nav-icon">🔮</span>Predictive Model
+          </div>
+        </div>
+      </div>
+
+      <!-- Collaboration -->
+      <div class="sidebar-group">
+        <div class="sidebar-group-header">
+          <span>Collaboration</span><span class="group-arrow">▾</span>
+        </div>
+        <div class="group-items">
+          <div class="nav-item" data-section="shared-files">
+            <span class="nav-icon">📤</span>Shared Files
+          </div>
+          <div class="nav-item" data-section="received-files">
+            <span class="nav-icon">📥</span>Received Files
+          </div>
+        </div>
+      </div>
+
+    </nav>
+
+    <!-- Session Stats -->
+    <div class="sidebar-session">
+      <div class="session-row">
+        <span>Session</span>
+        <span class="session-val" id="session-time">0s</span>
+      </div>
+      <div class="session-row">
+        <span>Today</span>
+        <span class="session-val" id="today-time">0s</span>
+      </div>
+      <div class="session-row">
+        <span>Total</span>
+        <span class="session-val" id="total-time">0s</span>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="sidebar-footer">
+      <button class="sidebar-footer-btn" onclick="openAccountModal()">⚙ Account</button>
+      <button class="sidebar-footer-btn danger" onclick="logout()">⬡ Sign Out</button>
+    </div>
+
+  </aside>
+
+  <!-- ─── Main Content ──────────────────────────────────────────────────────── -->
+  <div class="main-content">
+
+    <!-- Header Bar -->
+    <header class="header-bar">
+      <button class="hamburger-btn" id="sidebar-hamburger" aria-label="Toggle menu">☰</button>
+      <span class="header-title" id="header-title">Workspaces</span>
+      <div class="header-actions">
+        <div class="notif-wrap">
+          <button id="notif-bell" aria-label="Notifications">🔔</button>
+          <span id="notif-badge"></span>
+          <div id="notif-panel" role="dialog" aria-label="Notifications">
+            <div class="notif-header">
+              <span>Notifications</span>
+              <button class="notif-mark-all-btn" id="notif-mark-all">Mark all read</button>
+            </div>
+            <div id="notif-list"></div>
+          </div>
+        </div>
+        <button id="theme-toggle-btn" aria-label="Toggle theme">☀️</button>
+        <button class="btn-export" id="export-report-btn"
+                title="Export full EDA report">⬇ Report</button>
+      </div>
+    </header>
+
+    <!-- Content Sections -->
+    <main class="content-area">
+
+      <!-- ── Workspaces ─────────────────────────────────────────────────────── -->
+      <section class="content-section active" id="section-workspaces">
+        <div class="section-header">
+          <h1 class="section-title">Workspaces</h1>
+          <p class="section-subtitle">Organise your datasets and analyses</p>
+        </div>
+        <div class="section-toolbar">
+          <input type="text" id="workspace-search" class="search-input"
+                 placeholder="Search workspaces…">
+          <button class="btn-primary" onclick="openCreateWorkspaceModal()">+ New Workspace</button>
+        </div>
+        <div class="workspaces-grid" id="workspaces-grid">
+          <div class="empty-state">
+            <div class="empty-icon">📁</div>
+            <p>No workspaces yet.</p>
+            <button class="btn-primary" onclick="openCreateWorkspaceModal()">Create Workspace</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Workspace Detail ──────────────────────────────────────────────── -->
+      <section class="content-section" id="section-workspace-detail">
+        <div class="section-header">
+          <h1 class="section-title" id="ws-detail-name">Workspace</h1>
+          <button class="btn-ghost" onclick="showSection('workspaces')">← Back to Workspaces</button>
+        </div>
+        <div id="ws-files-list">
+          <div class="empty-state">
+            <div class="empty-icon">📄</div>
+            <p>No files in this workspace yet.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Upload ─────────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-upload">
+        <div class="section-header">
+          <h1 class="section-title">Upload Dataset</h1>
+          <p class="section-subtitle">CSV, Excel, JSON, Parquet, XML supported</p>
+        </div>
+        <div class="upload-drop-zone" id="upload-drop-zone"
+             onclick="document.getElementById('file-upload-input').click()">
+          <div class="upload-icon">⬆</div>
+          <div class="upload-text">
+            <strong>Click to browse</strong> or drag &amp; drop your file here
+          </div>
+          <div class="upload-subtext">Max 200MB · CSV · XLSX · JSON · Parquet · XML</div>
+        </div>
+        <input type="file" id="file-upload-input"
+               accept=".csv,.xlsx,.xls,.json,.parquet,.xml"
+               style="display:none">
+        <progress id="upload-progress" value="0" max="100" style="display:none"></progress>
+        <div id="upload-status"
+             style="font-size:0.85rem; color:var(--text-muted); margin-top:0.75rem;"></div>
+        <div id="upload-spinner"
+             style="display:none; margin-top:1rem; color:var(--text-muted); font-size:0.85rem;">
+          Processing…
+        </div>
+      </section>
+
+      <!-- ── Recycle Bin ────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-recycle-bin">
+        <div class="section-header">
+          <h1 class="section-title">Recycle Bin</h1>
+          <p class="section-subtitle">Deleted workspaces — restore or permanently remove</p>
+        </div>
+        <div id="recycle-bin-list">
+          <div class="empty-state">
+            <div class="empty-icon">♻️</div>
+            <p>Recycle bin is empty</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Overview ──────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-overview">
+        <div class="section-header">
+          <h1 class="section-title">Dataset Overview</h1>
+          <p class="section-subtitle">High-level statistics for the loaded dataset</p>
+        </div>
+        <div id="overview-content">
+          <div class="empty-state">
+            <div class="empty-icon">📊</div>
+            <p>Upload a dataset to see the overview.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── View Dataset ───────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-view-data">
+        <div class="section-header">
+          <h1 class="section-title">View Dataset</h1>
+        </div>
+        <div class="section-toolbar">
+          <select id="vd-mode-select" class="select-input">
+            <option value="head">Head (first rows)</option>
+            <option value="tail">Tail (last rows)</option>
+            <option value="missing">Rows with missing values</option>
+          </select>
+          <select id="vd-slice-select" class="select-input">
+            <option value="25">25 rows</option>
+            <option value="50">50 rows</option>
+            <option value="75">75 rows</option>
+            <option value="100" selected>100 rows</option>
+          </select>
+          <input type="text" id="vd-search" class="search-input" placeholder="Filter rows…">
+        </div>
+        <div id="vd-table-wrap">
+          <div class="empty-state"><p>Upload a dataset to explore it.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Data Quality ───────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-quality">
+        <div class="section-header">
+          <h1 class="section-title">Data Quality</h1>
+          <p class="section-subtitle">Quality score, duplicates, outliers and missing values</p>
+        </div>
+        <div id="quality-content">
+          <div class="empty-state"><p>Upload a dataset to check quality.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Structure ──────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-structure">
+        <div class="section-header">
+          <h1 class="section-title">Structure</h1>
+          <p class="section-subtitle">Column names, data types, and cardinality</p>
+        </div>
+        <div id="structure-content">
+          <div class="empty-state"><p>Upload a dataset to inspect its structure.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Missing Values ─────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-missing">
+        <div class="section-header">
+          <h1 class="section-title">Missing Values</h1>
+          <p class="section-subtitle">Detect and handle missing data</p>
+        </div>
+        <div id="missing-panel">
+          <div class="empty-state"><p>Upload a dataset to analyse missing values.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Value Counts ───────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-value-counts">
+        <div class="section-header">
+          <h1 class="section-title">Value Counts</h1>
+          <p class="section-subtitle">Frequency distribution per column</p>
+        </div>
+        <div id="value-counts-content">
+          <div class="empty-state"><p>Upload a dataset to see value counts.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Charts ─────────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-charts">
+        <div class="section-header">
+          <h1 class="section-title">Charts</h1>
+          <p class="section-subtitle">Histograms and box summaries for numeric columns</p>
+        </div>
+        <div id="charts-content">
+          <div class="empty-state"><p>Upload a dataset to generate charts.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Correlation ────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-correlation">
+        <div class="section-header">
+          <h1 class="section-title">Correlation Matrix</h1>
+          <p class="section-subtitle">Pearson correlation between numeric columns</p>
+        </div>
+        <div id="correlation-content">
+          <div class="empty-state"><p>Upload a dataset to compute correlations.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Pivot Table ────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-pivot">
+        <div class="section-header">
+          <h1 class="section-title">Pivot Table</h1>
+        </div>
+        <div id="pivot-content">
+          <div class="empty-state"><p>Upload a dataset to build a pivot table.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Insights ───────────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-insights">
+        <div class="section-header">
+          <h1 class="section-title">Insights</h1>
+          <p class="section-subtitle">Automatically derived observations from your data</p>
+        </div>
+        <div id="insights-content">
+          <div class="empty-state"><p>Upload a dataset to generate insights.</p></div>
+        </div>
+      </section>
+
+      <!-- ── NLP Analytics ──────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-nlp">
+        <div class="section-header">
+          <h1 class="section-title">NLP Analytics</h1>
+          <p class="section-subtitle">Text column analysis: sentiment, word frequency</p>
+        </div>
+        <div id="nlp-content">
+          <div class="empty-state"><p>Upload a dataset with text columns.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Predictive Model ───────────────────────────────────────────────── -->
+      <section class="content-section" id="section-predict">
+        <div class="section-header">
+          <h1 class="section-title">Predictive Modeling</h1>
+          <p class="section-subtitle">Train and evaluate ML models on your dataset</p>
+        </div>
+        <div id="predict-content">
+          <div class="section-toolbar" style="flex-direction:column; align-items:flex-start;">
+            <label style="font-size:0.8rem; color:var(--text-muted); margin-bottom:4px;">
+              Target Column
+            </label>
+            <select id="predict-target-select" class="select-input" style="min-width:200px;">
+              <option value="">Upload a dataset first…</option>
+            </select>
+            <label style="font-size:0.8rem; color:var(--text-muted); margin:12px 0 4px;">
+              Feature Columns
+            </label>
+            <select id="predict-features-select" class="select-input" multiple
+                    style="min-width:200px; height:120px;"></select>
+            <button class="btn-primary" style="margin-top:1rem;"
+                    onclick="submitPredictModel()">▶ Train Model</button>
+          </div>
+          <div id="predict-results" style="margin-top:1.5rem;"></div>
+        </div>
+      </section>
+
+      <!-- ── EDA Accuracy ───────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-eda-accuracy">
+        <div class="section-header">
+          <h1 class="section-title">EDA Accuracy</h1>
+          <p class="section-subtitle">Dataset reliability score before ML / DL / AI modelling</p>
+        </div>
+        <div id="eda-accuracy-content">
+          <div class="empty-state">
+            <div class="empty-icon">🎯</div>
+            <p>Upload a dataset to compute EDA Accuracy.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Shared Files ───────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-shared-files">
+        <div class="section-header">
+          <h1 class="section-title">Shared Files</h1>
+          <p class="section-subtitle">Files you've shared with others</p>
+        </div>
+        <div class="section-toolbar">
+          <input type="text" class="search-input" placeholder="Search shared files…"
+                 oninput="ShareManager.renderSentFiles(this.value)">
+          <button class="btn-primary"
+                  onclick="document.getElementById('modal-share-file').style.display='flex'">
+            + Share File
+          </button>
+        </div>
+        <div id="shared-files-list">
+          <div class="empty-state"><p>No files shared yet.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Received Files ─────────────────────────────────────────────────── -->
+      <section class="content-section" id="section-received-files">
+        <div class="section-header">
+          <h1 class="section-title">Received Files</h1>
+          <p class="section-subtitle">Files shared with you</p>
+        </div>
+        <div class="section-toolbar">
+          <input type="text" class="search-input" placeholder="Search received files…"
+                 oninput="ShareManager.renderReceivedFiles(this.value)">
+        </div>
+        <div id="received-files-list">
+          <div class="empty-state"><p>No files received yet.</p></div>
+        </div>
+      </section>
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 
     </main>
   </div>
@@ -717,6 +1198,7 @@
   </div>
 </div>
 
+<<<<<<< HEAD
 <!--
   Account Settings modal — the OLD simple modal is kept here as a
   hidden no-op so any stale references to #modal-account don't throw.
@@ -730,6 +1212,38 @@
     <p id="account-email-display"   style="display:none;"></p>
     <p id="account-login-id-display" style="display:none;"></p>
     <p id="pw-change-msg" class="pw-msg" style="display:none;"></p>
+=======
+<!-- Account Settings -->
+<div class="modal-backdrop" id="modal-account">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Account Settings">
+    <h2 class="modal-title">Account Settings</h2>
+
+    <div style="margin-bottom:1.25rem; padding-bottom:1.25rem; border-bottom:1px solid var(--border);">
+      <p id="account-name-display"  style="font-weight:600; margin-bottom:4px;"></p>
+      <p id="account-email-display" style="font-size:0.83rem; color:var(--text-muted); margin-bottom:6px;"></p>
+      <p style="font-size:0.78rem; color:var(--text-muted);">
+        Login ID:&nbsp;
+        <strong id="account-login-id-display"
+                style="color:var(--text-secondary); letter-spacing:0.03em;"></strong>
+      </p>
+    </div>
+
+    <div style="background:var(--surface-2, rgba(255,255,255,0.04));
+                border-radius:8px; padding:1rem; margin-bottom:1.25rem;">
+      <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6;">
+        🔐 <strong>Passwordless account</strong><br>
+        Kore uses OTP-based login. No password is stored.<br>
+        To sign in again, use your <strong>Login ID</strong>, email, or phone.
+      </p>
+    </div>
+
+    <p id="pw-change-msg" class="pw-msg" style="display:none;"></p>
+
+    <div class="modal-actions">
+      <button class="modal-btn-cancel" onclick="closeModal('modal-account')">Close</button>
+      <button class="btn-primary" onclick="logout()">Sign Out</button>
+    </div>
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
   </div>
 </div>
 
@@ -747,6 +1261,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
+<<<<<<< HEAD
 <!-- Particle Network Background — must load before Kore modules -->
 <script src="/static/Js/particle-network.js"></script>
 
@@ -792,11 +1307,38 @@
       alert('Please select a target column first.');
       return;
     }
+=======
+<!-- ─── Particle Network Background ──────────────────────────────────────────── -->
+<script src="/static/js/particle-network.js"></script>
+
+<!-- Kore modules — load order is critical -->
+<script src="/static/js/core.js"></script>
+<script src="/static/js/workspace.js"></script>
+<script src="/static/js/eda.js"></script>
+
+<script>
+  /* ── Account modal ── */
+  function openAccountModal() {
+    loadSidebarUser();
+    const modal = document.getElementById('modal-account');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  /* ── Predict model submit ── */
+  function submitPredictModel() {
+    const select = document.getElementById('predict-target-select');
+    if (!select?.value) {
+      if (window.populatePredictModel) populatePredictModel();
+      alert('Please select a target column first.');
+      return;
+    }
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
     NotificationManager.add('Model training submitted', 'info');
     document.getElementById('predict-results').innerHTML =
       '<div class="empty-state"><p>⏳ Model training… results will appear here.</p></div>';
   }
 
+<<<<<<< HEAD
   /* ═══════════════════════════════════════════════════════════════
      SECTION TITLES — header title syncs on nav click
      "login-activity" added for the new section.
@@ -822,12 +1364,36 @@
     'shared-files':     'Shared Files',
     'received-files':   'Received Files',
     'login-activity':   'Login Activity',
+=======
+  /* ── Header title on nav click ── */
+  const sectionTitles = {
+    workspaces:              'Workspaces',
+    'workspace-detail':      'Workspace Detail',
+    upload:                  'Upload Dataset',
+    'recycle-bin':           'Recycle Bin',
+    overview:                'Dataset Overview',
+    'view-data':             'View Dataset',
+    quality:                 'Data Quality',
+    structure:               'Structure',
+    missing:                 'Missing Values',
+    'value-counts':          'Value Counts',
+    'eda-accuracy':          'EDA Accuracy',
+    charts:                  'Charts',
+    correlation:             'Correlation Matrix',
+    pivot:                   'Pivot Table',
+    insights:                'Insights',
+    nlp:                     'NLP Analytics',
+    predict:                 'Predictive Modeling',
+    'shared-files':          'Shared Files',
+    'received-files':        'Received Files'
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
   };
 
   document.querySelectorAll('[data-section]').forEach(el => {
     el.addEventListener('click', () => {
       const t = document.getElementById('header-title');
       if (t) t.textContent = sectionTitles[el.dataset.section] || el.dataset.section;
+<<<<<<< HEAD
 
       /* Auto-load Login Activity data when the section is opened */
       if (el.dataset.section === 'login-activity') {
@@ -839,6 +1405,12 @@
   /* ═══════════════════════════════════════════════════════════════
      SKELETON LOADING — placeholder on heavy sections
   ═══════════════════════════════════════════════════════════════ */
+=======
+    });
+  });
+
+  /* ── Skeleton loading on heavy sections ── */
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
   const heavySections = new Set(['charts','correlation','view-data','insights','structure','quality']);
   document.querySelectorAll('.nav-item[data-section]').forEach(el => {
     el.addEventListener('click', () => {
@@ -850,6 +1422,7 @@
         'view-data': 'vd-table-wrap',
         insights:    'insights-content',
         structure:   'structure-content',
+<<<<<<< HEAD
         quality:     'quality-content',
       }[s];
       const el2 = document.getElementById(contentId);
@@ -976,6 +1549,16 @@
     _actLoad();
   }
 
+=======
+        quality:     'quality-content'
+      }[s];
+      const el2 = document.getElementById(contentId);
+      if (el2 && window.skeletonHtml) {
+        el2.innerHTML = skeletonHtml(4);
+      }
+    });
+  });
+>>>>>>> 062eff37314db14c654c193145dd882288e9c43e
 </script>
 
 </body>

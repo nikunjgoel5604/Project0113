@@ -385,10 +385,17 @@ const SessionManager = (() => {
     sessionSec = Math.floor((Date.now() - sessionStart) / 1000);
     todaySec   = Math.floor((Date.now() - todayStart)   / 1000);
 
-    // FIX v8.1: #session-time, #today-time, #total-time are now owned by
-    // ActivityTracker (activity_tracker_ui.js) which writes server-authoritative
-    // HH:MM:SS values every 30s. Writing here caused format conflicts
-    // ("5s" vs "00:00:05") and flicker. getStats() below is preserved.
+    const el = document.getElementById('session-time');
+    if (el) el.textContent = formatDuration(sessionSec);
+
+    const todayEl = document.getElementById('today-time');
+    if (todayEl) todayEl.textContent = formatDuration(_todayBase + todaySec);
+
+    const totalEl = document.getElementById('total-time');
+    if (totalEl) {
+      const saved = parseInt(localStorage.getItem('kore_total_sec') || '0');
+      totalEl.textContent = formatDuration(saved);
+    }
 
     _flushTick++;
     if (_flushTick % 10 === 0) _flush();
@@ -456,19 +463,10 @@ async function logout() {
   if (!confirm('Sign out of Kore?')) return;
   const token = localStorage.getItem('kore_token');
   SessionManager.stop();
-
-  // FIX v8.1: Tell ActivityTracker this is a real sign-out (not a refresh).
-  // signOut() closes the activity session in DB and removes the activity token
-  // from localStorage so the next login starts a fresh session correctly.
-  if (window.ActivityTracker?.signOut) {
-    try { await ActivityTracker.signOut(); } catch { /* ignore */ }
-  }
-
   try {
     await fetch('/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
   } catch { /* ignore */ }
-  ['kore_token', 'kore_user_id', 'kore_name', 'kore_email', 'kore_login_id', 'kore_activity_token']
-    .forEach(k => localStorage.removeItem(k));
+  ['kore_token', 'kore_user_id', 'kore_name', 'kore_email'].forEach(k => localStorage.removeItem(k));
   window.location.href = '/';
 }
 
