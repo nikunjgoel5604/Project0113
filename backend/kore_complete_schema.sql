@@ -47,11 +47,27 @@ CREATE DATABASE IF NOT EXISTS kore_data
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
+delete from kore_users where id = 1;
 USE kore_data;
-show tables;
-select * from kore_users;
 
--- ════════════════════════════════════════════════════════════════════════════
+show tables;
+
+select * from kore_users;
+select * from daily_activity;
+select * from otp_tokens;
+select * from password_reset_log;
+select * from sessions;
+select * from  uploaded_files;
+select * from user_notifications;
+select * from user_sessions;
+select * from v_active_otps;
+select * from v_login_history;
+select * from v_otp_purpose;
+select * from v_password_set;
+select * from v_session_detail;
+select * from v_user_activity_summary;
+select * from v_user_summary;
+-- ════════════════════════user_notifications════════════════════════════════════════════════════
 --  SECTION 1 — CORE USER TABLE  (parent of all FK relationships)
 -- ════════════════════════════════════════════════════════════════════════════
 
