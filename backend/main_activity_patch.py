@@ -1,141 +1,168 @@
-# main_activity_patch.py
+# main_activity_patch.py — Kore_data-ex  v8.2
 # =========================================================
-# This file shows EXACTLY what to add to your existing main.py
-# Copy-paste these additions — do NOT replace your main.py
+# Reference document — shows the COMPLETE integration state
+# of activity tracking in main.py.
+#
+# As of v8.2 your main.py already has:
+#   ✅ activity_router imported and mounted
+#   ✅ user_sessions + daily_activity tables in database.py init_db()
+#
+# What you may still want to add (optional):
+#   ⬜ ActivityMiddleware (passive last-seen — see below)
+#
+# What you do NOT need to add:
+#   ❌ record_login() / record_logout() calls inside auth routes
+#      The frontend handles this via POST /activity/login and
+#      POST /activity/validate on every page load.
+#      Backend auth routes (verify-otp, password-login) do NOT
+#      need to touch activity tracking at all.
+#   ❌ activity_token in auth responses
+#      The frontend generates and stores its own activity token
+#      via the /activity/login endpoint. Auth routes return only
+#      the auth token. Activity token lives in localStorage.
 # =========================================================
 
-# ── STEP 1: Add these imports near the top of main.py ──────────────────────
 
-# from activity_routes     import activity_router
-# from activity_middleware import ActivityMiddleware
+# ════════════════════════════════════════════════════════
+#  WHAT IS ALREADY IN main.py  (no action needed)
+# ════════════════════════════════════════════════════════
 
-# ── STEP 2: Register middleware AFTER app is created ───────────────────────
-# Add this line right after:
-#   app = FastAPI(...)
+ALREADY_DONE = """
+# Line 52  (imports section)
+from activity_routes import activity_router      # v8.0 activity tracking
 
-# app.add_middleware(ActivityMiddleware)
+# Line 77  (after simulation_router)
+app.include_router(activity_router)              # registers all /activity/* endpoints
+"""
 
-# ── STEP 3: Mount the activity router ─────────────────────────────────────
-# Add this line right after your existing:
-#   app.include_router(simulation_router)
 
-# app.include_router(activity_router)
-
-# ── STEP 4: Update init_db() in database.py ────────────────────────────────
-# Call init_activity_tables() inside init_db() to create the two new tables.
-# OR just run activity_schema.sql directly against your database.
-
-# ── STEP 5: Call record_login after successful auth ────────────────────────
-# In your existing /auth/verify-otp route, AFTER creating the session token:
+# ════════════════════════════════════════════════════════
+#  OPTIONAL: Add ActivityMiddleware (passive last-seen)
 #
-#   from activity_tracker import record_login as _activity_login
-#   import secrets as _sec
-#   activity_token = _sec.token_hex(32)
-#   try:
-#       _activity_login(body.login_id, activity_token, ip_address=None, user_agent=None)
-#   except Exception:
-#       pass  # never let activity tracking break auth
+#  What it does:
+#    - On every authenticated API request it silently touches
+#      daily_activity.last_seen_at using the auth Bearer token.
+#    - This is a secondary passive layer. The primary tracking
+#      is the frontend heartbeat every 60s.
+#    - Safe to skip — heartbeat already covers last_seen_at.
+#    - Add if you want server-side tracking even for non-JS clients.
 #
-# Return activity_token in the response so the frontend can store it:
-#   return {
-#       ...existing fields...,
-#       "activity_token": activity_token,   # ← add this
-#   }
+#  How to add (3 lines in main.py):
+# ════════════════════════════════════════════════════════
 
-# ── STEP 6: Call record_logout in /auth/logout ─────────────────────────────
-# In your existing /auth/logout route:
-#
-#   from activity_tracker import record_logout as _activity_logout
-#   # Get activity_token from request body or header, then:
-#   try:
-#       if activity_token:
-#           _activity_logout(activity_token)
-#   except Exception:
-#       pass
+MIDDLEWARE_STEP_1_IMPORT = """
+# Add after:
+#   from activity_routes import activity_router
 
-# ══════════════════════════════════════════════════════════════════════════════
-# FULL UPDATED main.py SECTION (drop-in for the relevant block)
-# ══════════════════════════════════════════════════════════════════════════════
-
-MAIN_PY_IMPORTS_ADDITION = """
-# ── Activity Tracking (v1.0) ──────────────────────────────────────────────────
-from activity_routes     import activity_router
 from activity_middleware import ActivityMiddleware
 """
 
-MAIN_PY_MIDDLEWARE_ADDITION = """
-# After: app.add_middleware(CORSMiddleware, ...)
+MIDDLEWARE_STEP_2_REGISTER = """
+# Add AFTER:
+#   app.add_middleware(CORSMiddleware, ...)
+# and BEFORE:
+#   app.include_router(simulation_router)
+
 app.add_middleware(ActivityMiddleware)
 """
 
-MAIN_PY_ROUTER_ADDITION = """
-# After: app.include_router(simulation_router)
+# Full context showing exact placement:
+MIDDLEWARE_PLACEMENT_EXAMPLE = """
+# ── Current main.py structure (your file) ─────────────────
+from activity_routes   import activity_router
+from activity_middleware import ActivityMiddleware        # ← ADD THIS LINE
+
+app = FastAPI(title="Kore_data-ex API", version="8.2", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.add_middleware(ActivityMiddleware)                    # ← ADD THIS LINE
+
+app.include_router(simulation_router)
 app.include_router(activity_router)
 """
 
-# ── Updated /auth/verify-otp return  (just the return dict change) ──────────
 
-VERIFY_OTP_RETURN_ADDITION = """
-# In /auth/verify-otp, add activity token generation:
+# ════════════════════════════════════════════════════════
+#  HOW THE ACTIVITY SYSTEM WORKS (v8.2 architecture)
+# ════════════════════════════════════════════════════════
 
-import secrets as _secrets
-from activity_tracker import record_login as _act_login
+ARCHITECTURE_NOTES = """
+FLOW ON PAGE LOAD:
+──────────────────
+1. Frontend loads home.html
+2. activity_tracker_ui.js DOMContentLoaded fires
+3. startSession() reads kore_activity_token from localStorage
+4. If token exists → POST /activity/validate
+      Server checks user_sessions WHERE session_token=? AND is_active=1
+      Valid  → returns existing session info, frontend reuses token
+      Invalid → fall through to step 5
+5. If no token (or invalid) → POST /activity/login
+      Server inserts new user_sessions row, returns new activity token
+      Frontend stores token in localStorage as kore_activity_token
+6. Every 60s → POST /activity/heartbeat (keeps last_seen_at fresh)
+7. Every 30s → GET /activity/dashboard (updates all stat cards)
 
-activity_token = _secrets.token_hex(32)
-try:
-    _act_login(body.login_id, activity_token)
-except Exception:
-    activity_token = None   # never break auth flow
+FLOW ON SIGN OUT:
+─────────────────
+1. User clicks Sign Out button
+2. core.js logout() called
+3. await ActivityTracker.signOut() called
+4. endSession() → POST /activity/logout (closes user_sessions row with duration)
+5. localStorage.removeItem('kore_activity_token')
+6. localStorage.removeItem('kore_token') + other auth keys
+7. Redirect to /
 
-return {
-    "token":          token,
-    "login_id":       user["login_id"],
-    "user_id":        user["login_id"],
-    "full_name":      f"{user['first_name']} {user['last_name']}".strip(),
-    "email":          user["email"],
-    "activity_token": activity_token,   # ← NEW
-}
+FLOW ON PASSWORD CHANGE / PROFILE UPDATE:
+──────────────────────────────────────────
+1. User changes password (forgot-password flow)
+2. Redirected to login page → pagehide fires
+3. pagehide sends beacon to /activity/heartbeat ONLY
+   (does NOT close session, does NOT remove activity token)
+4. User logs back in with new password
+5. startSession() reads kore_activity_token from localStorage (still there)
+6. POST /activity/validate → token still active in DB → RESUMED
+7. Session continues, no reset, login_count unchanged
+
+RESET CONDITION (only):
+───────────────────────
+· User clicks Sign Out → session closed, token removed
+· User account deleted → ON DELETE CASCADE removes all user_sessions rows
+· Nothing else resets the activity session
 """
 
-# ── Updated /auth/password-login return ─────────────────────────────────────
 
-PASSWORD_LOGIN_RETURN_ADDITION = """
-# In /auth/password-login, after token = make_session_token(...):
+# ════════════════════════════════════════════════════════
+#  ENDPOINTS REGISTERED BY activity_router
+# ════════════════════════════════════════════════════════
 
-activity_token = _secrets.token_hex(32)
-try:
-    _act_login(user["login_id"], activity_token)
-except Exception:
-    activity_token = None
-
-return {
-    "token":          token,
-    "login_id":       user["login_id"],
-    "user_id":        user["login_id"],
-    "full_name":      ...,
-    "email":          user["email"],
-    "activity_token": activity_token,   # ← NEW
-}
+ENDPOINTS = """
+POST /activity/validate       → check if saved token still active (refresh-safe)
+POST /activity/login          → start new activity session
+POST /activity/logout         → close session, record duration
+POST /activity/heartbeat      → keep-alive ping every 60s
+GET  /activity/dashboard      → all 4 stat card values + first/last access
+GET  /activity/history        → day-wise history table (limit param)
+GET  /activity/login-activity → combined dashboard + history (for Login Activity section)
 """
 
-# ── Updated /auth/logout ─────────────────────────────────────────────────────
 
-LOGOUT_ADDITION = """
-class LogoutRequest(BaseModel):
-    activity_token: Optional[str] = None   # Add to existing LogoutRequest or read from body
+# ════════════════════════════════════════════════════════
+#  DATABASE TABLES (created automatically by init_db())
+# ════════════════════════════════════════════════════════
 
-@app.post("/auth/logout")
-def logout(body: LogoutRequest, authorization: Optional[str] = Header(None)):
-    if authorization and authorization.startswith("Bearer "):
-        db_execute("DELETE FROM sessions WHERE token = %s", (authorization[7:],))
+DB_TABLES = """
+user_sessions   — one row per login event
+                  (login_at, logout_at, duration_sec, is_active, session_token)
 
-    # ── NEW: close activity session ──
-    if body and getattr(body, "activity_token", None):
-        try:
-            from activity_tracker import record_logout as _act_logout
-            _act_logout(body.activity_token)
-        except Exception:
-            pass
+daily_activity  — one aggregated row per user per calendar day
+                  (first_login_at, last_seen_at, total_active_sec,
+                   login_count, logout_count)
 
-    return {"message": "Logged out successfully"}
+Both tables use login_id FK → kore_users.login_id
+ON DELETE CASCADE so account deletion removes all activity data.
 """

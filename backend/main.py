@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI):
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Kore_data-ex API", version="8.0", lifespan=lifespan)
+app = FastAPI(title="Kore_data-ex API", version="8.2", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -876,7 +876,7 @@ def reset_password(body: ResetPasswordRequest):
 def health():
     return {
         "status":    "healthy",
-        "version":   "6.0",
+        "version":   "8.2",
         "db":        "MySQL",
         "timestamp": datetime.now().isoformat(),
     }
