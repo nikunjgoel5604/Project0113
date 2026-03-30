@@ -493,4 +493,4 @@ def delete_account(request: Request, authorization: Optional[str] = Header(None)
     db_execute("DELETE FROM kore_users WHERE login_id = %s", (lid,))
 
     logger.info("[account] Account deleted: %s", lid)
-    return {"ok": True, "message": "Account permanently deleted"}
+    return {"ok": True, "message": "Account permanently deleted"}d
