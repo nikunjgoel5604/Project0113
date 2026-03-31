@@ -46,7 +46,9 @@ const ActivityTracker = (() => {
   const DASH_POLL   = 30_000;    // 30 s
 
   let _actToken     = null;
-  let _loginAt      = null;      // DB login_at — anchor for local tick
+  let _loginAt      = null;      // DB login_at of current session — anchor for local tick
+  let _todayComp    = 0;         // completed seconds today (from last server poll)
+  let _totalComp    = 0;         // completed lifetime seconds (from last server poll)
   let _hbInterval   = null;
   let _dashInterval = null;
   let _tickInterval = null;
@@ -67,6 +69,17 @@ const ActivityTracker = (() => {
     const m  = Math.floor((s % 3600) / 60);
     const ss = s % 60;
     return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
+  }
+
+  // Compact format for sidebar Total: "1d 12h 29m" / "3h 5m" / "45m 12s"
+  function _fmtCompact(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (d > 0) return `${d}d ${h}h ${m}m`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m ${s % 60}s`;
   }
 
   function _set(id, v) {
@@ -206,51 +219,72 @@ const ActivityTracker = (() => {
       const data = await res.json();
 
       // Re-sync _loginAt from server so the local tick stays accurate.
-      // Server returns session.active_sec = seconds since DB login_at.
       if (data.session?.is_active && typeof data.session.active_sec === 'number') {
         _loginAt = new Date(Date.now() - data.session.active_sec * 1000);
       }
+
+      // Store completed baseline values so the local tick can add live seconds on top.
+      // today.active_sec = completed_today + cur_sec. We want just completed_today.
+      // server gives us session.active_sec (cur_sec), so: completed = today - cur_sec.
+      const curSec = data.session?.active_sec || 0;
+      _todayComp = Math.max(0, (data.today?.active_sec || 0) - curSec);
+      _totalComp = Math.max(0, (data.total?.lifetime_sec || 0) - curSec);
 
       _updateDisplay(data);
     } catch { /* silent */ }
   }
 
   // ── Local 1s tick ─────────────────────────────────────────────────────────
-  // Keeps the session counter updating smoothly between 30s server polls.
-  // The server value always wins when a poll fires.
+  // Updates Session, Today, and Total every second between server polls.
+  // Session = seconds since current login_at (resets on new login).
+  // Today   = completed today seconds + live session seconds.
+  // Total   = completed lifetime seconds + live session seconds.
+  // The server poll re-syncs the baseline values every 30s.
 
   function _startLocalTick() {
     clearInterval(_tickInterval);
     _tickInterval = setInterval(() => {
       if (!_loginAt) return;
-      const cur_sec = Math.max(0, Math.floor((Date.now() - _loginAt.getTime()) / 1000));
+      const cur_sec    = Math.max(0, Math.floor((Date.now() - _loginAt.getTime()) / 1000));
+      const today_sec  = _todayComp + cur_sec;
+      const total_sec  = _totalComp + cur_sec;
+
+      // Session — HH:MM:SS, resets on every new login
       _set('session-time',    _fmtHMS(cur_sec));
       _set('act-session-val', _fmtHMS(cur_sec));
+
+      // Today — HH:MM:SS, total online today
+      _set('today-time',   _fmtHMS(today_sec));
+      _set('act-today-val', _fmtHMS(today_sec));
+
+      // Total sidebar — compact format ("1d 12h 29m")
+      _set('total-time', _fmtCompact(total_sec));
+
+      // Total Spend card — HH:MM:SS
+      _set('act-total-val', _fmtHMS(total_sec));
     }, 1000);
   }
 
   // ── Update all display elements ────────────────────────────────────────────
+  // The local tick (every 1s) owns: session-time, today-time, total-time,
+  // act-session-val, act-today-val, act-total-val.
+  // This function (called every 30s on server poll) owns everything else,
+  // and resets the tick's baseline values via _todayComp / _totalComp.
 
   function _updateDisplay(data) {
     // ── Sidebar (left panel) ──────────────────────────────────────────────
-    // Session  → HH:MM:SS (local tick also writes here every 1s)
-    // Today    → HH:MM:SS (today's total active time)
-    // Total    → compact "Xh Xm" or "Xd Xh Xm" (sidebar is narrow)
-    _set('session-time', data.session?.active           || '00:00:00');
-    _set('today-time',   data.today?.active              || '00:00:00');
-    _set('total-time',   data.total?.lifetime_compact    || '—');
+    // Written by server poll as a sync point. The tick overrides 1s later.
+    _set('session-time', data.session?.active        || '00:00:00');
+    _set('today-time',   data.today?.active           || '00:00:00');
+    _set('total-time',   data.total?.lifetime_compact || '—');
 
     // ── Login Activity section — stat cards ───────────────────────────────
-    // Current Session card  → HH:MM:SS
-    _set('act-session-val',    data.session?.active          || '—');
-    // Today Spend card      → HH:MM:SS
-    _set('act-today-val',      data.today?.active             || '—');
-    // Total Spend card      → HH:MM:SS (cumulative active time)
-    _set('act-total-val',      data.total?.lifetime           || '—');
-    // Total (Days) card     → "X Days Xh Xm" (always days units)
-    _set('act-total-days-val', data.total?.lifetime_days      || '—');
+    _set('act-session-val',    data.session?.active     || '—');
+    _set('act-today-val',      data.today?.active        || '—');
+    _set('act-total-val',      data.total?.lifetime      || '—');
+    _set('act-total-days-val', data.total?.lifetime_days || '—');
 
-    // ── First / Last access ───────────────────────────────────────────────
+    // ── First / Last access (not touched by tick) ─────────────────────────
     _set('act-first-access', data.first_access?.display || '—');
     _set('act-last-access',  data.last_access?.display  || '—');
 

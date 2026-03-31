@@ -958,7 +958,8 @@ ORDER BY us.login_at DESC;
 CALL sp_cleanup_otps();
 */
 show tables;
-
+use kore_data;
+delete from kore_users where id = 1;
 select * from kore_users;
 select * from daily_activity;
 select * from otp_tokens;

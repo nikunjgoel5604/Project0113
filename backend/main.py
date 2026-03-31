@@ -50,6 +50,7 @@ from eda_engine import perform_eda
 import notification_engine as notif
 from simulation_engine import simulation_router
 from activity_routes   import activity_router      # v8.0 activity tracking
+from landing_routes    import landing_router, init_contact_table  # v9.0 landing pages
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
@@ -58,12 +59,13 @@ from activity_routes   import activity_router      # v8.0 activity tracking
 async def lifespan(app: FastAPI):
     # init_db() creates ALL tables including user_notifications (v6.0)
     init_db()
+    init_contact_table()   # v9.0: contact_messages table
     yield
 
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Kore_data-ex API", version="8.2", lifespan=lifespan)
+app = FastAPI(title="Kore_data-ex API", version="8.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -75,6 +77,7 @@ app.add_middleware(
 # ─── Mount routers ────────────────────────────────────────────────────────────
 app.include_router(simulation_router)
 app.include_router(activity_router)   # v8.0: /activity/login, /logout, /dashboard, /history
+app.include_router(landing_router)    # v9.0: /about, /services, /contact
 
 # ─── Static & Templates ───────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -876,7 +879,7 @@ def reset_password(body: ResetPasswordRequest):
 def health():
     return {
         "status":    "healthy",
-        "version":   "8.2",
+        "version":   "6.0",
         "db":        "MySQL",
         "timestamp": datetime.now().isoformat(),
     }
