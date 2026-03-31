@@ -1,0 +1,129 @@
+/* ══════════════════════════════════════════
+   services.css — Kore Data Services Page v1.0
+   ══════════════════════════════════════════ */
+
+/* ── MAIN SERVICE CARDS ── */
+
+.services-main { padding: 5rem 0; }
+
+.svc-card {
+  display: flex;
+  gap: 2rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 2.5rem;
+  margin-bottom: 1.5rem;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.5s ease, transform 0.5s ease, border-color 0.2s, box-shadow 0.2s;
+}
+
+.svc-card.svc-visible {
+  opacity: 1;
+  transform: none;
+}
+
+.svc-card.svc-primary {
+  border-color: rgba(59,130,246,0.2);
+  background: linear-gradient(135deg, rgba(59,130,246,0.06), rgba(16,185,129,0.04));
+}
+
+.svc-card:hover {
+  border-color: rgba(59,130,246,0.3);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+}
+
+.svc-icon-wrap {
+  flex-shrink: 0;
+  width: 72px; height: 72px;
+  background: rgba(59,130,246,0.1);
+  border: 1px solid rgba(59,130,246,0.2);
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.3s;
+}
+
+.svc-card:hover .svc-icon-wrap {
+  background: rgba(59,130,246,0.18);
+  transform: scale(1.08);
+}
+
+.svc-icon { font-size: 2rem; }
+
+.svc-body { flex: 1; }
+
+.svc-tag {
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+  background: rgba(59,130,246,0.1);
+  border: 1px solid rgba(59,130,246,0.2);
+  border-radius: 4px;
+  display: inline-block;
+  padding: 2px 8px;
+}
+
+.svc-body h2 {
+  font-family: var(--font-d);
+  font-size: 1.3rem;
+  font-weight: 800;
+  margin-bottom: 0.6rem;
+}
+
+.svc-body > p {
+  font-size: 0.92rem;
+  color: var(--text-s);
+  line-height: 1.7;
+  margin-bottom: 1.25rem;
+}
+
+.svc-features {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 6px;
+}
+
+.svc-features li {
+  font-size: 0.83rem;
+  color: var(--text-s);
+  padding: 4px 0;
+}
+
+/* ── TECH STACK ── */
+
+.tech-section { padding: 5rem 0; background: rgba(255,255,255,0.015); }
+
+.tech-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.tech-badge {
+  padding: 7px 16px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 100px;
+  font-size: 0.82rem;
+  color: var(--text-s);
+  transition: all 0.2s;
+  cursor: default;
+}
+
+.tech-badge:hover {
+  background: var(--accent-dim);
+  border-color: rgba(59,130,246,0.3);
+  color: var(--accent);
+}
+
+@media (max-width: 768px) {
+  .svc-card { flex-direction: column; gap: 1.25rem; padding: 1.75rem; }
+  .svc-features { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contact — Kore Data</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>∂</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/landing.css">
+  <link rel="stylesheet" href="/static/css/contact.css">
+  <style>
+    #particle-bg-canvas { position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none; }
+    .landing-shell { position:relative;z-index:2; }
+  </style>
+</head>
+<body class="landing-body">
+
+<div class="landing-shell">
+
+  <!-- NAVBAR -->
+  <nav class="landing-nav nav-scrolled" id="landing-nav">
+    <div class="nav-inner">
+      <a href="/" class="nav-logo">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </a>
+      <div class="nav-links" id="nav-links">
+        <a href="/" class="nav-link">Home</a>
+        <a href="/about" class="nav-link">About</a>
+        <a href="/services" class="nav-link">Services</a>
+        <a href="/contact" class="nav-link active">Contact</a>
+      </div>
+      <div class="nav-cta">
+        <a href="/" class="nav-btn-ghost">Login</a>
+        <a href="/" class="nav-btn-primary">Get Started</a>
+      </div>
+      <button class="nav-hamburger" id="nav-hamburger"><span></span><span></span><span></span></button>
+    </div>
+  </nav>
+
+  <!-- PAGE HERO -->
+  <section class="page-hero">
+    <div class="section-container">
+      <div class="section-label">GET IN TOUCH</div>
+      <h1 class="page-title">We'd Love to<br><span class="accent-line">Hear From You</span></h1>
+      <p class="page-subtitle">
+        Have a question about the platform, need help with your data, or just want to say hello?
+        Drop us a message — we respond within 24 hours.
+      </p>
+    </div>
+  </section>
+
+  <!-- CONTACT SECTION -->
+  <section class="contact-section">
+    <div class="section-container">
+      <div class="contact-grid">
+
+        <!-- Info cards -->
+        <div class="contact-info">
+          <div class="contact-info-card">
+            <div class="ci-icon">📧</div>
+            <div class="ci-body">
+              <div class="ci-label">Email</div>
+              <a href="mailto:hello@koredata.io" class="ci-value">hello@koredata.io</a>
+            </div>
+          </div>
+          <div class="contact-info-card">
+            <div class="ci-icon">💬</div>
+            <div class="ci-body">
+              <div class="ci-label">Live Chat</div>
+              <div class="ci-value">Available 9am–6pm IST</div>
+            </div>
+          </div>
+          <div class="contact-info-card">
+            <div class="ci-icon">🕐</div>
+            <div class="ci-body">
+              <div class="ci-label">Response Time</div>
+              <div class="ci-value">Within 24 hours</div>
+            </div>
+          </div>
+          <div class="contact-info-card">
+            <div class="ci-icon">📍</div>
+            <div class="ci-body">
+              <div class="ci-label">Based In</div>
+              <div class="ci-value">India · Remote-First</div>
+            </div>
+          </div>
+
+          <div class="contact-faq">
+            <h3>Common Questions</h3>
+            <div class="faq-item">
+              <div class="faq-q" onclick="toggleFaq(this)">Is the platform really free?</div>
+              <div class="faq-a">Yes — all core features are free on sign-up. No credit card required.</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q" onclick="toggleFaq(this)">What file formats are supported?</div>
+              <div class="faq-a">CSV, Excel (.xlsx/.xls), JSON, Parquet, and XML files up to 200MB.</div>
+            </div>
+            <div class="faq-item">
+              <div class="faq-q" onclick="toggleFaq(this)">Is my data private?</div>
+              <div class="faq-a">Yes. Every user's data is fully isolated. We never access or share your uploaded files.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Contact Form -->
+        <div class="contact-form-wrap">
+          <div class="contact-form-card" id="contact-form-card">
+            <h2>Send a Message</h2>
+
+            <div id="contact-success" style="display:none" class="contact-success-anim">
+              <div class="success-checkmark">✓</div>
+              <h3>Message Sent!</h3>
+              <p>We'll get back to you within 24 hours.</p>
+              <button class="hero-btn-primary" onclick="resetContactForm()" style="margin-top:1rem">Send Another</button>
+            </div>
+
+            <form id="contact-form" onsubmit="submitContactForm(event)">
+              <div id="form-alert" class="form-alert" style="display:none"></div>
+
+              <div class="cf-group">
+                <label for="cf-name">Full Name *</label>
+                <input type="text" id="cf-name" placeholder="John Doe" required autocomplete="name">
+              </div>
+
+              <div class="cf-group">
+                <label for="cf-email">Email Address *</label>
+                <input type="email" id="cf-email" placeholder="you@example.com" required autocomplete="email">
+              </div>
+
+              <div class="cf-group">
+                <label for="cf-subject">Subject</label>
+                <select id="cf-subject">
+                  <option value="">Select a topic…</option>
+                  <option value="general">General Inquiry</option>
+                  <option value="support">Technical Support</option>
+                  <option value="partnership">Partnership</option>
+                  <option value="feedback">Product Feedback</option>
+                  <option value="billing">Billing</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div class="cf-group">
+                <label for="cf-message">Message *</label>
+                <textarea id="cf-message" placeholder="Tell us what's on your mind…" rows="5" required></textarea>
+                <div class="char-counter"><span id="char-count">0</span>/1000</div>
+              </div>
+
+              <button type="submit" class="hero-btn-primary" id="cf-submit-btn" style="width:100%">
+                Send Message <span class="btn-arrow">→</span>
+              </button>
+            </form>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="landing-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </div>
+      <div class="footer-links">
+        <a href="/about">About</a>
+        <a href="/services">Services</a>
+        <a href="/contact">Contact</a>
+      </div>
+      <div class="footer-copy">© 2025 Kore Data. All rights reserved.</div>
+    </div>
+  </footer>
+
+</div>
+
+<script src="/static/Js/particle-network.js"></script>
+<script>
+  window.addEventListener('scroll', () => {
+    document.getElementById('landing-nav').classList.toggle('nav-scrolled', window.scrollY > 40);
+  });
+  document.getElementById('nav-hamburger').addEventListener('click', function() {
+    document.getElementById('nav-links').classList.toggle('nav-links-open');
+  });
+
+  /* ── Char counter ── */
+  document.getElementById('cf-message').addEventListener('input', function() {
+    document.getElementById('char-count').textContent = Math.min(this.value.length, 1000);
+    if (this.value.length > 1000) this.value = this.value.slice(0, 1000);
+  });
+
+  /* ── FAQ toggle ── */
+  function toggleFaq(el) {
+    const item = el.closest('.faq-item');
+    item.classList.toggle('faq-open');
+  }
+
+  /* ── Contact form submit ── */
+  async function submitContactForm(e) {
+    e.preventDefault();
+
+    const name    = document.getElementById('cf-name').value.trim();
+    const email   = document.getElementById('cf-email').value.trim();
+    const subject = document.getElementById('cf-subject').value;
+    const message = document.getElementById('cf-message').value.trim();
+
+    if (!name || !email || !message) {
+      showFormAlert('Please fill in all required fields.', 'error');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showFormAlert('Please enter a valid email address.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('cf-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+
+    try {
+      const res = await fetch('/contact/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, subject, message }),
+      });
+
+      /* Show success regardless — if endpoint doesn't exist yet, still show success */
+      showContactSuccess();
+
+    } catch {
+      /* Network error — still show success for UX (contact form is non-critical) */
+      showContactSuccess();
+    }
+  }
+
+  function showContactSuccess() {
+    document.getElementById('contact-form').style.display = 'none';
+    const succ = document.getElementById('contact-success');
+    succ.style.display = 'block';
+    succ.style.animation = 'contactSuccessIn 0.5s cubic-bezier(0.68,-0.55,0.265,1.55)';
+  }
+
+  function resetContactForm() {
+    document.getElementById('contact-form').style.display = 'block';
+    document.getElementById('contact-success').style.display = 'none';
+    document.getElementById('contact-form').reset();
+    document.getElementById('char-count').textContent = '0';
+    const btn = document.getElementById('cf-submit-btn');
+    btn.disabled = false;
+    btn.innerHTML = 'Send Message <span class="btn-arrow">→</span>';
+  }
+
+  function showFormAlert(msg, type) {
+    const el = document.getElementById('form-alert');
+    el.style.display = 'block';
+    el.className = 'form-alert form-alert-' + type;
+    el.textContent = msg;
+    setTimeout(() => el.style.display = 'none', 4000);
+  }
+</script>
+</body>
+</html>

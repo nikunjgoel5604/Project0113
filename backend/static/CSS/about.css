@@ -1,0 +1,192 @@
+/* ══════════════════════════════════════
+   about.css — Kore Data About Page v1.0
+   ══════════════════════════════════════ */
+
+/* ── AUTO-CHANGE SLIDER ── */
+
+.about-slider-section { padding: 5rem 0; }
+
+.about-slider { position: relative; min-height: 220px; margin-bottom: 2rem; }
+
+.about-slide {
+  display: none;
+  background: rgba(13,21,32,0.8);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 16px;
+  padding: 2.5rem;
+  text-align: center;
+  animation: slideIn 0.5s ease;
+}
+
+.about-slide.active { display: block; }
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+
+.slide-icon {
+  font-size: 2.5rem;
+  display: block;
+  margin-bottom: 1rem;
+}
+
+.about-slide h2 {
+  font-family: var(--font-d);
+  font-size: 1.5rem;
+  font-weight: 800;
+  margin-bottom: 0.75rem;
+  color: var(--text);
+}
+
+.about-slide p {
+  color: var(--text-s);
+  font-size: 0.95rem;
+  line-height: 1.75;
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.slider-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.slider-prev, .slider-next {
+  width: 38px; height: 38px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-s);
+  font-size: 1rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.2s;
+}
+.slider-prev:hover, .slider-next:hover {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.slider-dots { display: flex; gap: 6px; }
+
+.slider-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.15);
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.slider-dot.active {
+  background: var(--accent);
+  width: 24px;
+  border-radius: 4px;
+}
+
+/* ── TIMELINE ── */
+
+.timeline-section { padding: 5rem 0; }
+
+.timeline {
+  position: relative;
+  padding-left: 2.5rem;
+  margin-top: 1rem;
+}
+
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: linear-gradient(to bottom, var(--accent), var(--accent-2), transparent);
+}
+
+.tl-item {
+  position: relative;
+  display: flex;
+  gap: 1.5rem;
+  margin-bottom: 2.5rem;
+  animation: tlFade 0.5s ease both;
+}
+
+@keyframes tlFade { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
+
+.tl-dot {
+  position: absolute;
+  left: -2.5rem;
+  top: 6px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+  transform: translateX(-5px);
+  flex-shrink: 0;
+}
+
+.tl-year {
+  font-family: var(--font-d);
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--accent);
+  min-width: 80px;
+  padding-top: 2px;
+  letter-spacing: 0.04em;
+}
+
+.tl-content h3 {
+  font-family: var(--font-d);
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.tl-content p {
+  font-size: 0.88rem;
+  color: var(--text-s);
+  line-height: 1.6;
+}
+
+/* ── VALUES ── */
+
+.values-section { padding: 5rem 0; background: rgba(255,255,255,0.015); }
+
+.values-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 1.25rem;
+}
+
+.value-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.75rem;
+  transition: all 0.2s;
+}
+
+.value-card:hover {
+  border-color: rgba(59,130,246,0.3);
+  transform: translateY(-3px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+}
+
+.val-icon { font-size: 1.8rem; display: block; margin-bottom: 0.75rem; }
+
+.value-card h3 {
+  font-family: var(--font-d);
+  font-size: 1rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+
+.value-card p { font-size: 0.88rem; color: var(--text-s); line-height: 1.6; }
+
+@media (max-width: 700px) {
+  .timeline { padding-left: 1.5rem; }
+  .tl-item { flex-direction: column; gap: 0.4rem; }
+}

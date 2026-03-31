@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>About — Kore Data</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>∂</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/landing.css">
+  <link rel="stylesheet" href="/static/css/about.css">
+  <style>
+    #particle-bg-canvas { position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none; }
+    .landing-shell { position:relative;z-index:2; }
+  </style>
+</head>
+<body class="landing-body">
+
+<div class="landing-shell">
+
+  <!-- NAVBAR -->
+  <nav class="landing-nav nav-scrolled" id="landing-nav">
+    <div class="nav-inner">
+      <a href="/" class="nav-logo">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </a>
+      <div class="nav-links" id="nav-links">
+        <a href="/" class="nav-link">Home</a>
+        <a href="/about" class="nav-link active">About</a>
+        <a href="/services" class="nav-link">Services</a>
+        <a href="/contact" class="nav-link">Contact</a>
+      </div>
+      <div class="nav-cta">
+        <a href="/" class="nav-btn-ghost" onclick="window._showAuth=true">Login</a>
+        <a href="/" class="nav-btn-primary" onclick="window._showAuth=true">Get Started</a>
+      </div>
+      <button class="nav-hamburger" id="nav-hamburger"><span></span><span></span><span></span></button>
+    </div>
+  </nav>
+
+  <!-- PAGE HERO -->
+  <section class="page-hero">
+    <div class="section-container">
+      <div class="section-label">WHO WE ARE</div>
+      <h1 class="page-title">Built by Data Engineers,<br><span class="accent-line">For Data Teams</span></h1>
+      <p class="page-subtitle">
+        Kore Data was founded with a single mission: make enterprise-grade data analysis accessible to every team,
+        regardless of technical background or budget.
+      </p>
+    </div>
+  </section>
+
+  <!-- AUTO-CHANGING CONTENT SLIDER -->
+  <section class="about-slider-section">
+    <div class="section-container">
+      <div class="about-slider" id="about-slider">
+        <div class="about-slide active">
+          <div class="slide-icon">🔬</div>
+          <h2>Research-Grade Analytics</h2>
+          <p>
+            Our EDA engine applies rigorous statistical methods — IQR outlier detection, Z-score anomaly flagging,
+            Pearson correlation analysis, and 5-dimension data quality scoring — the same methods used by data
+            scientists at Fortune 500 companies.
+          </p>
+        </div>
+        <div class="about-slide">
+          <div class="slide-icon">⚡</div>
+          <h2>Built for Speed</h2>
+          <p>
+            From file upload to full analysis in under 50ms. Our parallel processing pipeline handles datasets
+            up to 200MB without breaking a sweat. Every algorithm is optimised for the worst-case scenario
+            so you always get instant results.
+          </p>
+        </div>
+        <div class="about-slide">
+          <div class="slide-icon">🔒</div>
+          <h2>Security First</h2>
+          <p>
+            OTP-based authentication, bcrypt password hashing, per-user data isolation, full session tracking,
+            and complete activity audit trails. Your data never touches another user's workspace — ever.
+          </p>
+        </div>
+        <div class="about-slide">
+          <div class="slide-icon">🧩</div>
+          <h2>No Code Required</h2>
+          <p>
+            Drag, drop, and explore. Every chart, every insight, every model — built through an intuitive
+            UI designed for analysts who want answers, not Python tutorials. Advanced users get a full
+            coding workspace too.
+          </p>
+        </div>
+        <div class="about-slide">
+          <div class="slide-icon">🌍</div>
+          <h2>Made for Every Team</h2>
+          <p>
+            Whether you're a solo analyst, a startup data team, or an enterprise department — Kore scales
+            with you. Workspaces, shared files, role-based access, and team collaboration are all built in.
+          </p>
+        </div>
+      </div>
+
+      <div class="slider-controls">
+        <button class="slider-prev" onclick="prevSlide()">←</button>
+        <div class="slider-dots" id="slider-dots"></div>
+        <button class="slider-next" onclick="nextSlide()">→</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIMELINE -->
+  <section class="timeline-section">
+    <div class="section-container">
+      <div class="section-label">OUR JOURNEY</div>
+      <h2 class="section-heading">From Idea to Platform</h2>
+
+      <div class="timeline">
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-year">2023</div>
+          <div class="tl-content">
+            <h3>The Problem Identified</h3>
+            <p>Our founders — data engineers frustrated with expensive, overcomplicated BI tools — began sketching a simpler solution on a whiteboard.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-year">2024 Q1</div>
+          <div class="tl-content">
+            <h3>Core EDA Engine Built</h3>
+            <p>The first version of our Python-based EDA pipeline was completed — supporting CSV, Excel, and JSON with automated missing value handling.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-year">2024 Q2</div>
+          <div class="tl-content">
+            <h3>Authentication & Security Layer</h3>
+            <p>OTP-based login, session management, bcrypt passwords, and full activity tracking deployed. Zero-trust architecture established.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-year">2024 Q3</div>
+          <div class="tl-content">
+            <h3>EDA Accuracy Score Launched</h3>
+            <p>Our proprietary 5-dimension scoring system (Completeness, Validity, Consistency, Uniqueness, Integrity) went live — an industry first.</p>
+          </div>
+        </div>
+        <div class="tl-item">
+          <div class="tl-dot"></div>
+          <div class="tl-year">2025</div>
+          <div class="tl-content">
+            <h3>Platform Goes Live</h3>
+            <p>Kore Data opens to the public with full workspace management, predictive modelling, NLP analytics, and team collaboration.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- VALUES -->
+  <section class="values-section">
+    <div class="section-container">
+      <div class="section-label">OUR VALUES</div>
+      <h2 class="section-heading">What Drives Us</h2>
+      <div class="values-grid">
+        <div class="value-card">
+          <div class="val-icon">🎯</div>
+          <h3>Precision</h3>
+          <p>Every algorithm, every metric, every output is validated against industry standards. We don't ship guesses.</p>
+        </div>
+        <div class="value-card">
+          <div class="val-icon">⚡</div>
+          <h3>Speed</h3>
+          <p>Data insights should arrive before your coffee gets cold. Performance is a feature, not an afterthought.</p>
+        </div>
+        <div class="value-card">
+          <div class="val-icon">🔓</div>
+          <h3>Transparency</h3>
+          <p>Every decision the platform makes — every cleaning strategy, every quality deduction — is explained in plain language.</p>
+        </div>
+        <div class="value-card">
+          <div class="val-icon">♾</div>
+          <h3>Accessibility</h3>
+          <p>Enterprise analytics shouldn't require a €50k tool licence. We believe powerful insights should be affordable for everyone.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="cta-section">
+    <div class="section-container">
+      <div class="cta-box">
+        <div class="cta-glow"></div>
+        <h2>Want to Join Our Journey?</h2>
+        <p>Create a free account and start analysing your first dataset in minutes.</p>
+        <a href="/" class="hero-btn-primary">Get Started Free <span class="btn-arrow">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="landing-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </div>
+      <div class="footer-links">
+        <a href="/about">About</a>
+        <a href="/services">Services</a>
+        <a href="/contact">Contact</a>
+      </div>
+      <div class="footer-copy">© 2025 Kore Data. All rights reserved.</div>
+    </div>
+  </footer>
+
+</div>
+
+<script src="/static/Js/particle-network.js"></script>
+<script src="/static/Js/slider.js"></script>
+<script>
+  window.addEventListener('scroll', () => {
+    document.getElementById('landing-nav').classList.toggle('nav-scrolled', window.scrollY > 40);
+  });
+  document.getElementById('nav-hamburger').addEventListener('click', function() {
+    document.getElementById('nav-links').classList.toggle('nav-links-open');
+  });
+</script>
+</body>
+</html>

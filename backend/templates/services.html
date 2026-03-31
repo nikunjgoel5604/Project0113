@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Services — Kore Data</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>∂</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/landing.css">
+  <link rel="stylesheet" href="/static/css/services.css">
+  <style>
+    #particle-bg-canvas { position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none; }
+    .landing-shell { position:relative;z-index:2; }
+  </style>
+</head>
+<body class="landing-body">
+
+<div class="landing-shell">
+
+  <!-- NAVBAR -->
+  <nav class="landing-nav nav-scrolled" id="landing-nav">
+    <div class="nav-inner">
+      <a href="/" class="nav-logo">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </a>
+      <div class="nav-links" id="nav-links">
+        <a href="/" class="nav-link">Home</a>
+        <a href="/about" class="nav-link">About</a>
+        <a href="/services" class="nav-link active">Services</a>
+        <a href="/contact" class="nav-link">Contact</a>
+      </div>
+      <div class="nav-cta">
+        <a href="/" class="nav-btn-ghost">Login</a>
+        <a href="/" class="nav-btn-primary">Get Started</a>
+      </div>
+      <button class="nav-hamburger" id="nav-hamburger"><span></span><span></span><span></span></button>
+    </div>
+  </nav>
+
+  <!-- PAGE HERO -->
+  <section class="page-hero">
+    <div class="section-container">
+      <div class="section-label">WHAT WE OFFER</div>
+      <h1 class="page-title">Comprehensive Data Services<br><span class="accent-line">Under One Roof</span></h1>
+      <p class="page-subtitle">
+        From raw file to production-ready ML model — every step of your data lifecycle is covered
+        by Kore's integrated platform.
+      </p>
+    </div>
+  </section>
+
+  <!-- MAIN SERVICE CARDS -->
+  <section class="services-main">
+    <div class="section-container">
+
+      <div class="svc-card svc-primary">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">📊</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">CORE SERVICE</div>
+          <h2>Data Analytics & EDA</h2>
+          <p>
+            Automatic exploratory data analysis on any structured dataset. Our engine computes
+            100+ statistical metrics, detects anomalies, flags outliers, handles missing values,
+            and generates a 5-dimension EDA Accuracy score in milliseconds.
+          </p>
+          <ul class="svc-features">
+            <li>✓ Statistical summaries (mean, median, std, skewness, kurtosis)</li>
+            <li>✓ Missing value detection & intelligent imputation</li>
+            <li>✓ IQR outlier detection + Z-score anomaly flagging</li>
+            <li>✓ Pearson correlation matrix</li>
+            <li>✓ EDA Accuracy Score (5-dimension weighted)</li>
+            <li>✓ Auto-generated insights in plain English</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svc-card">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">📈</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">VISUALISATION</div>
+          <h2>Interactive Dashboards</h2>
+          <p>
+            Build and explore rich visualisations — histograms, box plots, scatter plots, correlation
+            heatmaps, and pivot tables — all generated automatically from your uploaded data.
+            No configuration required.
+          </p>
+          <ul class="svc-features">
+            <li>✓ Auto-generated histograms & box summaries</li>
+            <li>✓ Scatter pair plots for correlated columns</li>
+            <li>✓ Interactive correlation heatmap</li>
+            <li>✓ Custom pivot tables with aggregation</li>
+            <li>✓ Value frequency distributions</li>
+            <li>✓ Export charts as PNG</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svc-card">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">🧠</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">ARTIFICIAL INTELLIGENCE</div>
+          <h2>NLP Analytics</h2>
+          <p>
+            Ask questions about your data in natural language. Our NLP engine interprets your query,
+            runs the appropriate analysis, and returns insights with auto-suggested visualisations.
+          </p>
+          <ul class="svc-features">
+            <li>✓ Natural language query interface</li>
+            <li>✓ Pre-built query templates</li>
+            <li>✓ Auto chart suggestions per query type</li>
+            <li>✓ Text column sentiment analysis</li>
+            <li>✓ Word frequency analysis</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svc-card">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">🔮</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">MACHINE LEARNING</div>
+          <h2>Predictive Modelling</h2>
+          <p>
+            Train regression, classification, and clustering models directly on your dataset.
+            Evaluate with industry-standard metrics, inspect feature importances,
+            and generate predictions — all without writing a single line of code.
+          </p>
+          <ul class="svc-features">
+            <li>✓ Regression (Linear, Decision Tree, Random Forest)</li>
+            <li>✓ Classification (SVM, Gradient Boost)</li>
+            <li>✓ Clustering (K-Means)</li>
+            <li>✓ Auto train/test split</li>
+            <li>✓ Accuracy, F1, RMSE metrics</li>
+            <li>✓ Feature importance visualisation</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svc-card">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">🔧</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">ETL PIPELINE</div>
+          <h2>Data Cleaning & ETL</h2>
+          <p>
+            Automated ETL pipeline that extracts raw files, transforms them through intelligent
+            cleaning (missing values, type casting, standardisation), and loads clean data
+            back for analysis or export.
+          </p>
+          <ul class="svc-features">
+            <li>✓ Multi-format support (CSV, Excel, JSON, Parquet, XML)</li>
+            <li>✓ Smart missing value imputation (mean/median/mode)</li>
+            <li>✓ Automatic data type casting</li>
+            <li>✓ Date format detection & standardisation</li>
+            <li>✓ Duplicate row removal</li>
+            <li>✓ Before/after comparison report</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="svc-card">
+        <div class="svc-icon-wrap">
+          <div class="svc-icon">💻</div>
+        </div>
+        <div class="svc-body">
+          <div class="svc-tag">DEVELOPER TOOLS</div>
+          <h2>Coding Workspace</h2>
+          <p>
+            For power users who want full control. Run Python code directly against your loaded dataset
+            inside the browser. Pandas, NumPy, and your EDA results are all available in the sandbox.
+          </p>
+          <ul class="svc-features">
+            <li>✓ In-browser Python execution</li>
+            <li>✓ Pandas & NumPy available</li>
+            <li>✓ Full EDA result as `dataset` object</li>
+            <li>✓ Stdout capture & error display</li>
+            <li>✓ Ctrl+Enter shortcut</li>
+          </ul>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- TECH STACK -->
+  <section class="tech-section">
+    <div class="section-container">
+      <div class="section-label">TECHNOLOGY</div>
+      <h2 class="section-heading">Built on Battle-Tested Stack</h2>
+      <div class="tech-grid">
+        <div class="tech-badge">Python 3.11</div>
+        <div class="tech-badge">FastAPI</div>
+        <div class="tech-badge">Pandas</div>
+        <div class="tech-badge">NumPy</div>
+        <div class="tech-badge">scikit-learn</div>
+        <div class="tech-badge">MySQL</div>
+        <div class="tech-badge">Chart.js</div>
+        <div class="tech-badge">bcrypt</div>
+        <div class="tech-badge">Server-Sent Events</div>
+        <div class="tech-badge">JWT Sessions</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="cta-section">
+    <div class="section-container">
+      <div class="cta-box">
+        <div class="cta-glow"></div>
+        <h2>Ready to Put Your Data to Work?</h2>
+        <p>All services are available free on sign-up. No credit card required.</p>
+        <a href="/" class="hero-btn-primary">Start Free Today <span class="btn-arrow">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="landing-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <div class="logo-mark-nav">K∂</div>
+        <span class="logo-wordmark">Kore<span class="logo-accent">_data</span></span>
+      </div>
+      <div class="footer-links">
+        <a href="/about">About</a>
+        <a href="/services">Services</a>
+        <a href="/contact">Contact</a>
+      </div>
+      <div class="footer-copy">© 2025 Kore Data. All rights reserved.</div>
+    </div>
+  </footer>
+
+</div>
+
+<script src="/static/Js/particle-network.js"></script>
+<script>
+  window.addEventListener('scroll', () => {
+    document.getElementById('landing-nav').classList.toggle('nav-scrolled', window.scrollY > 40);
+  });
+  document.getElementById('nav-hamburger').addEventListener('click', function() {
+    document.getElementById('nav-links').classList.toggle('nav-links-open');
+  });
+
+  const obs = new IntersectionObserver((entries) => {
+    entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('svc-visible'); obs.unobserve(e.target); } });
+  }, { threshold: 0.1 });
+  document.querySelectorAll('.svc-card').forEach(c => obs.observe(c));
+</script>
+</body>
+</html>
