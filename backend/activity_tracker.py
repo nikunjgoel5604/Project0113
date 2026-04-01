@@ -1,38 +1,21 @@
-# activity_tracker.py — Kore_data-ex  v8.4
+# activity_tracker.py — Kore_data-ex  v8.5
 # =========================================================
-# FIXES vs v8.3
+# FIXES vs v8.4
 # ─────────────────────────────────────────────────────────
-# FIX — get_history() today row shows Today Spend = 00:00:00
-#   Root cause:
-#     daily_activity.total_active_sec only accumulates when
-#     a session is CLOSED (on explicit Sign Out or when the
-#     stale-session closer runs). While a session is live,
-#     total_active_sec stays at 0. So the history table row
-#     for today always showed 00:00:00 until the user signed
-#     out — even though the dashboard cards showed correct
-#     live time. Image 2 showed exactly this: 00:00:00 Today
-#     Spend with 1/0 logins.
-#
-#   Fix:
-#     get_history() now fetches the live session seconds
-#     separately and adds them to today's total_active_sec
-#     before formatting. All other days are unaffected.
-#
+# FIX — _fmt_total_days() format was too long for stat card
+#   Old: "0 Days  10h 6m" caused text to wrap inside the card.
+#   Fix: Now returns "Xd Xh Ym" — always 3 parts, short, no
+#        wrapping at any reasonable card width.
+#        "0d 10h 6m", "1d 2h 30m", "5d 0h 0m"
 # ─────────────────────────────────────────────────────────
-# CLARIFICATION OF TIME DEFINITIONS (from user requirement)
-# ─────────────────────────────────────────────────────────
-#   Session → time since the CURRENT login only.
-#             Resets to 00:00:00 on every new login.
-#             This is cur_sec = NOW() - today's login_at.
-#
-#   Today   → total time online TODAY (all sessions summed).
-#             = completed sessions today + live session now.
-#             Keeps counting as the user stays logged in.
-#
-#   Total   → cumulative time from first-ever login to now.
-#             = SUM(all daily_activity.total_active_sec)
-#             + live session seconds.
-#             Displayed compact: "1d 12h 29m".
+# FIXES carried from v8.4 (unchanged):
+# · get_history() adds live session seconds to today's row
+# FIXES carried from v8.3 (unchanged):
+# · validate_session() rejects cross-day sessions (CURDATE)
+# · record_logout() uses session's own date not date.today()
+# · record_login() step 1 filters to same-day sessions only
+# · record_logout() always increments logout_count
+# · stale-session closer uses logout_count=1 not 0
 # =========================================================
 
 import logging
@@ -55,11 +38,11 @@ def _fmt_hms(seconds) -> str:
 
 def _fmt_total_days(seconds) -> str:
     """
-    Always anchored to days — for Total (Days) card and
-    Total Spend column in history table.
-      7200   → "0 Days  2h 0m"
-      90000  → "1 Day  1h 0m"
-      432000 → "5 Days"
+    Compact format for Total (Days) card and Total Spend column.
+    Always shows Xd Xh Xm — fits in a stat card without wrapping.
+      7200   (2h)   → "0d 2h 0m"
+      90000  (25h)  → "1d 1h 0m"
+      432000 (5d)   → "5d 0h 0m"
     """
     s = int(seconds) if seconds else 0
     if s < 0:
@@ -67,11 +50,7 @@ def _fmt_total_days(seconds) -> str:
     d = s // 86400
     h = (s % 86400) // 3600
     m = (s % 3600) // 60
-    if d == 0:
-        return f"0 Days  {h}h {m}m" if h > 0 else f"0 Days  {m}m"
-    if d == 1:
-        return f"1 Day  {h}h {m}m" if h > 0 else "1 Day"
-    return f"{d} Days  {h}h {m}m" if h > 0 else f"{d} Days"
+    return f"{d}d {h}h {m}m"
 
 
 def _fmt_compact(seconds) -> str:

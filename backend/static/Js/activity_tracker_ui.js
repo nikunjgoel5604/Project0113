@@ -1,387 +1,478 @@
-/**
- * activity_tracker_ui.js — Kore_data-ex  v8.2
- * Place at: backend/static/Js/activity_tracker_ui.js
- *
- * ── FIXES vs v8.1 ──────────────────────────────────────────────────────────
- *
- * FIX 1 — Password change resets session (CRITICAL)
- *   Old: After forgot-password flow, user gets new kore_token.
- *        startSession() was called again because kore_token changed,
- *        but since kore_activity_token was still in localStorage,
- *        it called /validate → token still valid → correctly resumed.
- *        BUT: the forgot-password page calls gotoLoginPage() which
- *        redirects to /index.html. At that point ActivityTracker.endSession()
- *        fires (pagehide) → token deleted → next login creates new session.
- *   Fix: endSession() via pagehide NEVER deletes the activity token.
- *        Only ActivityTracker.signOut() (called from Sign Out button) deletes it.
- *        The activity token is keyed to login_id, validated server-side.
- *        Even if the user logs back in with a new password, /validate
- *        confirms the session is still open in DB → resumes correctly.
- *
- * FIX 2 — TOTAL (DAYS) card showed "2h 7m" instead of days
- *   Old: act-total-days-val was populated with lifetime_days from server.
- *        lifetime_days used _fmt_compact() which falls back to hours.
- *   Fix: server now returns lifetime_days as "X Days Xh Xm" always.
- *        Frontend just renders it directly — no further formatting needed.
- *
- * FIX 3 — Sidebar "Total" was HH:MM:SS but inconsistent with image
- *   Old: total-time showed lifetime (HH:MM:SS) — correct format but
- *        the sidebar label says "Total" which users expected as compact.
- *   Fix: sidebar total-time now shows lifetime_compact ("Xh Xm" style)
- *        while the TOTAL (DAYS) card in the section shows lifetime_days.
- *
- * FIX 4 — Local tick updated session display before server poll
- *   Old: _loginAt was set once at startSession(). After a dashboard poll
- *        it was overwritten but the calc was: now - loginAt which drifted.
- *   Fix: Each dashboard poll syncs _loginAt from server active_sec value
- *        so the local 1s tick stays accurate between polls.
- * ───────────────────────────────────────────────────────────────────────────
- */
+# activity_tracker.py — Kore_data-ex  v8.5
+# =========================================================
+# FIXES vs v8.4
+# ─────────────────────────────────────────────────────────
+# FIX — _fmt_total_days() format was too long for stat card
+#   Old: "0 Days  10h 6m" caused text to wrap inside the card.
+#   Fix: Now returns "Xd Xh Ym" — always 3 parts, short, no
+#        wrapping at any reasonable card width.
+#        "0d 10h 6m", "1d 2h 30m", "5d 0h 0m"
+# ─────────────────────────────────────────────────────────
+# FIXES carried from v8.4 (unchanged):
+# · get_history() adds live session seconds to today's row
+# FIXES carried from v8.3 (unchanged):
+# · validate_session() rejects cross-day sessions (CURDATE)
+# · record_logout() uses session's own date not date.today()
+# · record_login() step 1 filters to same-day sessions only
+# · record_logout() always increments logout_count
+# · stale-session closer uses logout_count=1 not 0
+# =========================================================
 
-const ActivityTracker = (() => {
-  'use strict';
+import logging
+from datetime  import datetime, date
+from typing    import Optional, List, Tuple
+from database  import get_connection
 
-  const LS_KEY      = 'kore_activity_token';
-  const HEARTBEAT   = 60_000;    // 60 s
-  const DASH_POLL   = 30_000;    // 30 s
+logger = logging.getLogger(__name__)
 
-  let _actToken     = null;
-  let _loginAt      = null;      // DB login_at of current session — anchor for local tick
-  let _todayComp    = 0;         // completed seconds today (from last server poll)
-  let _totalComp    = 0;         // completed lifetime seconds (from last server poll)
-  let _hbInterval   = null;
-  let _dashInterval = null;
-  let _tickInterval = null;
-  let _isSignOut    = false;     // true ONLY when Sign Out button is clicked
 
-  // ── Helpers ────────────────────────────────────────────────────────────────
+# ─── Formatters ───────────────────────────────────────────────────────────────
 
-  function _headers() {
-    return {
-      'Content-Type':  'application/json',
-      'Authorization': 'Bearer ' + (localStorage.getItem('kore_token') || ''),
-    };
-  }
+def _fmt_hms(seconds) -> str:
+    """HH:MM:SS — Session, Today, Today Spend column."""
+    s = int(seconds) if seconds else 0
+    if s < 0:
+        s = 0
+    return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d}"
 
-  function _fmtHMS(sec) {
-    const s  = Math.max(0, Math.floor(sec));
-    const h  = Math.floor(s / 3600);
-    const m  = Math.floor((s % 3600) / 60);
-    const ss = s % 60;
-    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
-  }
 
-  // Compact format for sidebar Total: "1d 12h 29m" / "3h 5m" / "45m 12s"
-  function _fmtCompact(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const d = Math.floor(s / 86400);
-    const h = Math.floor((s % 86400) / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    if (d > 0) return `${d}d ${h}h ${m}m`;
-    if (h > 0) return `${h}h ${m}m`;
-    return `${m}m ${s % 60}s`;
-  }
+def _fmt_total_days(seconds) -> str:
+    """
+    Compact format for Total (Days) card and Total Spend column.
+    Always shows Xd Xh Xm — fits in a stat card without wrapping.
+      7200   (2h)   → "0d 2h 0m"
+      90000  (25h)  → "1d 1h 0m"
+      432000 (5d)   → "5d 0h 0m"
+    """
+    s = int(seconds) if seconds else 0
+    if s < 0:
+        s = 0
+    d = s // 86400
+    h = (s % 86400) // 3600
+    m = (s % 3600) // 60
+    return f"{d}d {h}h {m}m"
 
-  function _set(id, v) {
-    const el = document.getElementById(id);
-    if (el && v != null) el.textContent = v;
-  }
 
-  // ── Startup ────────────────────────────────────────────────────────────────
+def _fmt_compact(seconds) -> str:
+    """
+    Compact — for sidebar Total row: "1d 12h 29m" / "3h 5m" / "45m 12s".
+    This is the format shown in Image 1.
+    """
+    s = int(seconds) if seconds else 0
+    if s < 0:
+        s = 0
+    d = s // 86400
+    h = (s % 86400) // 3600
+    m = (s % 3600) // 60
+    if d > 0:
+        return f"{d}d {h}h {m}m"
+    if h > 0:
+        return f"{h}h {m}m"
+    return f"{m}m {s % 60}s"
 
-  async function startSession() {
-    if (!localStorage.getItem('kore_token')) return;
 
-    const savedToken = localStorage.getItem(LS_KEY);
-    const loginId    = localStorage.getItem('kore_login_id') || '';
-    if (!loginId) return;
+def _iso(dt) -> Optional[str]:
+    return dt.isoformat() if dt and hasattr(dt, "isoformat") else None
 
-    // Step 1: Validate saved activity token with the server
-    if (savedToken) {
-      const valid = await _validateToken(savedToken, loginId);
-      if (valid) {
-        // Session still open in DB — reuse it.
-        // This handles: page refresh, password change, profile update.
-        // None of these should interrupt the activity session.
-        _actToken = savedToken;
-        _loginAt  = valid.login_at ? new Date(valid.login_at) : null;
-        _startHeartbeat();
-        _startDashPoll();
-        _startLocalTick();
-        return;
-      }
-      // Token no longer active in DB — clear and create fresh session
-      localStorage.removeItem(LS_KEY);
-    }
 
-    // Step 2: No valid saved token → create new session
-    await _doLogin(loginId);
-  }
+# ─── Record login ─────────────────────────────────────────────────────────────
 
-  async function _validateToken(token, loginId) {
-    try {
-      const res = await fetch('/activity/validate', {
-        method:  'POST',
-        headers: _headers(),
-        body:    JSON.stringify({ session_token: token, login_id: loginId }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.valid ? data : null;
-    } catch {
-      return null;
-    }
-  }
+def record_login(
+    login_id:   str,
+    token:      str,
+    ip_address: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> dict:
+    """
+    Refresh-safe login.
 
-  async function _doLogin(loginId) {
-    try {
-      const res = await fetch('/activity/login', {
-        method:  'POST',
-        headers: _headers(),
-        body:    JSON.stringify({ login_id: loginId, user_agent: navigator.userAgent }),
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      _actToken  = data.session_token;
-      _loginAt   = data.login_at ? new Date(data.login_at) : null;
-      localStorage.setItem(LS_KEY, _actToken);
-      _startHeartbeat();
-      _startDashPoll();
-      _startLocalTick();
-    } catch (e) {
-      console.debug('[ActivityTracker] login error:', e.message);
-    }
-  }
+    1. Active session from TODAY  → resume, no new row.
+    2. Active sessions from PREVIOUS days → close them with
+       correct duration against their own date, logout_count=1.
+    3. Insert fresh session for today, increment login_count.
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        now   = datetime.now()
+        today = date.today()
 
-  // ── End session ────────────────────────────────────────────────────────────
-  // IMPORTANT: This is called by signOut() only — NOT by pagehide/beforeunload.
-  // Page refresh, password change, and navigation must NOT close the session.
+        # Step 1 — same-day resume
+        cur.execute(
+            "SELECT session_token, login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1 AND DATE(login_at)=%s "
+            "ORDER BY login_at DESC LIMIT 1",
+            (login_id, today)
+        )
+        existing = cur.fetchone()
+        if existing:
+            logger.info("[Activity] Same-day resume — user=%s", login_id)
+            return {
+                "session_token": existing["session_token"],
+                "login_at":      _iso(existing["login_at"]),
+                "resumed":       True,
+            }
 
-  async function endSession() {
-    clearInterval(_hbInterval);
-    clearInterval(_dashInterval);
-    clearInterval(_tickInterval);
-    if (!_actToken) return;
+        # Step 2 — close stale sessions (any day)
+        cur.execute(
+            "SELECT id, login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1",
+            (login_id,)
+        )
+        for stale in cur.fetchall():
+            stale_dur  = max(0, int((now - stale["login_at"]).total_seconds()))
+            stale_date = stale["login_at"].date()
+            cur.execute(
+                "UPDATE user_sessions "
+                "SET is_active=0, logout_at=%s, duration_sec=%s WHERE id=%s",
+                (now, stale_dur, stale["id"])
+            )
+            cur.execute(
+                """INSERT INTO daily_activity
+                   (login_id, activity_date, first_login_at, last_seen_at,
+                    total_active_sec, logout_count)
+                   VALUES (%s, %s, %s, %s, %s, 1)
+                   ON DUPLICATE KEY UPDATE
+                     last_seen_at     = VALUES(last_seen_at),
+                     total_active_sec = total_active_sec + VALUES(total_active_sec),
+                     logout_count     = logout_count + 1""",
+                (login_id, stale_date, stale["login_at"], now, stale_dur)
+            )
+            logger.info(
+                "[Activity] Stale closed — user=%s date=%s dur=%ss",
+                login_id, stale_date, stale_dur
+            )
 
-    try {
-      await fetch('/activity/logout', {
-        method:    'POST',
-        headers:   _headers(),
-        body:      JSON.stringify({ session_token: _actToken }),
-        keepalive: true,
-      });
-    } catch { /* silent */ }
+        # Step 3 — new session row
+        cur.execute(
+            "INSERT INTO user_sessions "
+            "(login_id, session_token, login_at, ip_address, user_agent) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (login_id, token, now, ip_address, user_agent)
+        )
 
-    // Only remove the activity token when explicitly signing out
-    // so that on next login the token is gone and a new session starts.
-    localStorage.removeItem(LS_KEY);
-    _actToken = null;
-    _loginAt  = null;
-  }
+        # Step 4 — upsert daily_activity for today (first_login_at never overwritten)
+        cur.execute(
+            """INSERT INTO daily_activity
+               (login_id, activity_date, first_login_at, last_seen_at, login_count)
+               VALUES (%s, %s, %s, %s, 1)
+               ON DUPLICATE KEY UPDATE
+                 last_seen_at = VALUES(last_seen_at),
+                 login_count  = login_count + 1""",
+            (login_id, today, now, now)
+        )
 
-  // ── Sign out (public) ──────────────────────────────────────────────────────
-  // Called by core.js logout(). This is the ONLY path that ends the session
-  // and removes the activity token.
+        logger.info("[Activity] New login — user=%s", login_id)
+        return {
+            "session_token": token,
+            "login_at":      _iso(now),
+            "resumed":       False,
+        }
+    finally:
+        cur.close()
+        conn.close()
 
-  async function signOut() {
-    _isSignOut = true;
-    await endSession();
-  }
 
-  // ── Heartbeat ──────────────────────────────────────────────────────────────
+# ─── Validate existing token ──────────────────────────────────────────────────
 
-  function _startHeartbeat() {
-    clearInterval(_hbInterval);
-    _hbInterval = setInterval(async () => {
-      if (!_actToken) return;
-      try {
-        await fetch('/activity/heartbeat', {
-          method:  'POST',
-          headers: _headers(),
-          body:    JSON.stringify({ session_token: _actToken }),
-        });
-      } catch { /* silent */ }
-    }, HEARTBEAT);
-  }
+def validate_session(token: str, login_id: str) -> Optional[dict]:
+    """
+    Check saved activity token on every page load.
+    Only resumes if the session started TODAY (CURDATE()).
+    Cross-day sessions return None → forces a fresh session.
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            "SELECT session_token, login_at FROM user_sessions "
+            "WHERE session_token=%s AND login_id=%s "
+            "AND is_active=1 AND DATE(login_at)=CURDATE() "
+            "LIMIT 1",
+            (token, login_id)
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        return {
+            "session_token": row["session_token"],
+            "login_at":      _iso(row["login_at"]),
+            "resumed":       True,
+        }
+    finally:
+        cur.close()
+        conn.close()
 
-  // ── Dashboard polling ──────────────────────────────────────────────────────
 
-  function _startDashPoll() {
-    _fetchDashboard();
-    clearInterval(_dashInterval);
-    _dashInterval = setInterval(_fetchDashboard, DASH_POLL);
-  }
+# ─── Record logout ────────────────────────────────────────────────────────────
 
-  async function _fetchDashboard() {
-    try {
-      const res = await fetch('/activity/dashboard', { headers: _headers() });
-      if (!res.ok) return;
-      const data = await res.json();
+def record_logout(token: str) -> Tuple[int, str]:
+    """
+    Close session. Always increments logout_count.
+    Credits time to the day the session STARTED (session_date),
+    not today — correct for sessions left open overnight.
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            "SELECT id, login_id, login_at FROM user_sessions "
+            "WHERE session_token=%s AND is_active=1 LIMIT 1",
+            (token,)
+        )
+        session = cur.fetchone()
+        if not session:
+            return 0, "00:00:00"
 
-      // Re-sync _loginAt from server so the local tick stays accurate.
-      if (data.session?.is_active && typeof data.session.active_sec === 'number') {
-        _loginAt = new Date(Date.now() - data.session.active_sec * 1000);
-      }
+        now          = datetime.now()
+        session_date = session["login_at"].date()
+        dur_sec      = max(0, int((now - session["login_at"]).total_seconds()))
 
-      // Store completed baseline values so the local tick can add live seconds on top.
-      // today.active_sec = completed_today + cur_sec. We want just completed_today.
-      // server gives us session.active_sec (cur_sec), so: completed = today - cur_sec.
-      const curSec = data.session?.active_sec || 0;
-      _todayComp = Math.max(0, (data.today?.active_sec || 0) - curSec);
-      _totalComp = Math.max(0, (data.total?.lifetime_sec || 0) - curSec);
+        cur.execute(
+            "UPDATE user_sessions "
+            "SET logout_at=%s, duration_sec=%s, is_active=0 "
+            "WHERE session_token=%s",
+            (now, dur_sec, token)
+        )
 
-      _updateDisplay(data);
-    } catch { /* silent */ }
-  }
+        # Always upsert — logout_count increments even for zero-duration sign-out
+        cur.execute(
+            """INSERT INTO daily_activity
+               (login_id, activity_date, first_login_at, last_seen_at,
+                total_active_sec, logout_count)
+               VALUES (%s, %s, %s, %s, %s, 1)
+               ON DUPLICATE KEY UPDATE
+                 last_seen_at     = VALUES(last_seen_at),
+                 total_active_sec = total_active_sec + VALUES(total_active_sec),
+                 logout_count     = logout_count + 1""",
+            (session["login_id"], session_date, session["login_at"], now, dur_sec)
+        )
 
-  // ── Local 1s tick ─────────────────────────────────────────────────────────
-  // Updates Session, Today, and Total every second between server polls.
-  // Session = seconds since current login_at (resets on new login).
-  // Today   = completed today seconds + live session seconds.
-  // Total   = completed lifetime seconds + live session seconds.
-  // The server poll re-syncs the baseline values every 30s.
+        logger.info(
+            "[Activity] Logout — user=%s date=%s dur=%ss",
+            session["login_id"], session_date, dur_sec
+        )
+        return dur_sec, _fmt_hms(dur_sec)
+    finally:
+        cur.close()
+        conn.close()
 
-  function _startLocalTick() {
-    clearInterval(_tickInterval);
-    _tickInterval = setInterval(() => {
-      if (!_loginAt) return;
-      const cur_sec    = Math.max(0, Math.floor((Date.now() - _loginAt.getTime()) / 1000));
-      const today_sec  = _todayComp + cur_sec;
-      const total_sec  = _totalComp + cur_sec;
 
-      // Session — HH:MM:SS, resets on every new login
-      _set('session-time',    _fmtHMS(cur_sec));
-      _set('act-session-val', _fmtHMS(cur_sec));
+# ─── Heartbeat ────────────────────────────────────────────────────────────────
 
-      // Today — HH:MM:SS, total online today
-      _set('today-time',   _fmtHMS(today_sec));
-      _set('act-today-val', _fmtHMS(today_sec));
+def heartbeat(token: str) -> bool:
+    """60s keep-alive. Updates last_seen_at using session's own date."""
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        cur.execute(
+            "SELECT login_id, login_at FROM user_sessions "
+            "WHERE session_token=%s AND is_active=1 LIMIT 1",
+            (token,)
+        )
+        row = cur.fetchone()
+        if not row:
+            return False
+        now          = datetime.now()
+        session_date = row["login_at"].date()
+        cur.execute(
+            "UPDATE daily_activity SET last_seen_at=%s "
+            "WHERE login_id=%s AND activity_date=%s",
+            (now, row["login_id"], session_date)
+        )
+        cur.execute(
+            "UPDATE user_sessions SET logout_at=%s "
+            "WHERE session_token=%s AND is_active=1",
+            (now, token)
+        )
+        return True
+    finally:
+        cur.close()
+        conn.close()
 
-      // Total sidebar — compact format ("1d 12h 29m")
-      _set('total-time', _fmtCompact(total_sec));
 
-      // Total Spend card — HH:MM:SS
-      _set('act-total-val', _fmtHMS(total_sec));
-    }, 1000);
-  }
+# ─── Dashboard stats ──────────────────────────────────────────────────────────
 
-  // ── Update all display elements ────────────────────────────────────────────
-  // The local tick (every 1s) owns: session-time, today-time, total-time,
-  // act-session-val, act-today-val, act-total-val.
-  // This function (called every 30s on server poll) owns everything else,
-  // and resets the tick's baseline values via _todayComp / _totalComp.
+def get_dashboard(login_id: str) -> dict:
+    """
+    Sidebar + stat card values.
 
-  function _updateDisplay(data) {
-    // ── Sidebar (left panel) ──────────────────────────────────────────────
-    // Written by server poll as a sync point. The tick overrides 1s later.
-    _set('session-time', data.session?.active        || '00:00:00');
-    _set('today-time',   data.today?.active           || '00:00:00');
-    _set('total-time',   data.total?.lifetime_compact || '—');
+    Session = NOW() - current login_at  (resets on every new login)
+    Today   = today's completed secs + live session secs
+    Total   = SUM(all days' completed secs) + live session secs
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        today = date.today()
 
-    // ── Login Activity section — stat cards ───────────────────────────────
-    _set('act-session-val',    data.session?.active     || '—');
-    _set('act-today-val',      data.today?.active        || '—');
-    _set('act-total-val',      data.total?.lifetime      || '—');
-    _set('act-total-days-val', data.total?.lifetime_days || '—');
+        cur.execute(
+            "SELECT MIN(login_at) AS fe FROM user_sessions WHERE login_id=%s",
+            (login_id,)
+        )
+        first_ever = (cur.fetchone() or {}).get("fe")
 
-    // ── First / Last access (not touched by tick) ─────────────────────────
-    _set('act-first-access', data.first_access?.display || '—');
-    _set('act-last-access',  data.last_access?.display  || '—');
+        cur.execute(
+            "SELECT COALESCE(MAX(logout_at), MAX(login_at)) AS la "
+            "FROM user_sessions WHERE login_id=%s",
+            (login_id,)
+        )
+        last_access = (cur.fetchone() or {}).get("la")
 
-    // ── Live pulse dot ────────────────────────────────────────────────────
-    const dot = document.getElementById('act-live-dot');
-    if (dot) dot.style.display = data.session?.is_active ? 'inline-block' : 'none';
-  }
+        # Completed seconds for today from daily_activity
+        cur.execute(
+            "SELECT first_login_at, total_active_sec "
+            "FROM daily_activity "
+            "WHERE login_id=%s AND activity_date=%s",
+            (login_id, today)
+        )
+        da          = cur.fetchone() or {}
+        today_first = da.get("first_login_at")
+        today_comp  = int(da.get("total_active_sec") or 0)
 
-  // ── History table renderer ────────────────────────────────────────────────
+        # Live session — today only
+        cur.execute(
+            "SELECT login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1 AND DATE(login_at)=%s "
+            "ORDER BY login_at DESC LIMIT 1",
+            (login_id, today)
+        )
+        active_row = cur.fetchone()
+        cur_sec    = 0
+        is_active  = False
+        if active_row:
+            is_active = True
+            cur_sec   = max(0, int((datetime.now() - active_row["login_at"]).total_seconds()))
 
-  function _esc(s) {
-    return String(s ?? '')
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  }
+        today_total = today_comp + cur_sec
 
-  async function renderHistoryTable(containerId, limit = 30) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
+        cur.execute(
+            "SELECT COALESCE(SUM(total_active_sec), 0) AS tot "
+            "FROM daily_activity WHERE login_id=%s",
+            (login_id,)
+        )
+        total_comp     = int((cur.fetchone() or {}).get("tot") or 0)
+        lifetime_total = total_comp + cur_sec
 
-    try {
-      const res = await fetch(`/activity/history?limit=${limit}`, { headers: _headers() });
-      if (!res.ok) throw new Error('fetch failed');
-      const data = await res.json();
+        def _disp(dt):
+            return dt.strftime("%A, %d %B %Y, %I:%M %p") if dt else "—"
 
-      if (!data.records?.length) {
-        container.innerHTML =
-          '<div class="empty-state"><div class="empty-icon">🕒</div>' +
-          '<p>No activity history yet. It appears as you use Kore.</p></div>';
-        return;
-      }
+        return {
+            "first_access": {
+                "raw":     _iso(first_ever),
+                "display": _disp(first_ever),
+            },
+            "last_access": {
+                "raw":     _iso(last_access),
+                "display": _disp(last_access),
+            },
+            "today": {
+                "first_login": {
+                    "raw":     _iso(today_first),
+                    "display": today_first.strftime("%I:%M %p") if today_first else "—",
+                },
+                "active_sec": today_total,
+                "active":     _fmt_hms(today_total),
+            },
+            "session": {
+                "active_sec": cur_sec,
+                "active":     _fmt_hms(cur_sec),
+                "is_active":  is_active,
+            },
+            "total": {
+                "lifetime_sec":     lifetime_total,
+                "lifetime":         _fmt_hms(lifetime_total),
+                "lifetime_days":    _fmt_total_days(lifetime_total),
+                "lifetime_compact": _fmt_compact(lifetime_total),
+            },
+        }
+    finally:
+        cur.close()
+        conn.close()
 
-      const rows = data.records.map(r => `
-        <tr>
-          <td>${_esc(r.date_display)}</td>
-          <td>${_esc(r.session_display)}</td>
-          <td style="font-family:var(--font-mono,monospace)">${_esc(r.today_spend)}</td>
-          <td style="text-align:center">${r.login_count} / ${r.logout_count}</td>
-          <td>${_esc(r.total_spend_days)}</td>
-        </tr>`).join('');
 
-      container.innerHTML = `
-        <div class="table-meta" style="margin-bottom:.5rem">${data.total} day(s) recorded</div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Session Start</th>
-                <th>Today Spend</th>
-                <th style="text-align:center">Logins / Logouts</th>
-                <th>Total Spend</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>`;
-    } catch {
-      container.innerHTML =
-        '<div class="empty-state"><p>Could not load history. ' +
-        'Make sure the activity backend is running.</p></div>';
-    }
-  }
+# ─── History ─────────────────────────────────────────────────────────────────
 
-  // ── Unload handling ───────────────────────────────────────────────────────
-  // pagehide covers: refresh, navigation, tab close, window close.
-  // We ONLY send a heartbeat — we do NOT close the session or remove the token.
-  // The session stays open in DB. On next load /validate picks it back up.
-  // Exception: _isSignOut=true (Sign Out button) which already ran endSession().
+def get_history(login_id: str, limit: int = 30) -> List[dict]:
+    """
+    Day-wise history table.
 
-  window.addEventListener('pagehide', () => {
-    if (_isSignOut) return;   // already handled by signOut()
-    // Send a final heartbeat so last_seen_at is accurate
-    if (_actToken) {
-      navigator.sendBeacon(
-        '/activity/heartbeat',
-        JSON.stringify({ session_token: _actToken })
-      );
-    }
-    // Do NOT call endSession() here.
-    // Do NOT remove LS_KEY here.
-  });
+    FIX: Today Spend showed 00:00:00 because daily_activity.total_active_sec
+    only accumulates on session close. The live session's seconds were never
+    included. Now we fetch the live session separately and add its seconds to
+    today's row before formatting. All past days are unaffected.
 
-  // ── Public API ─────────────────────────────────────────────────────────────
-  return {
-    startSession,
-    endSession,
-    signOut,
-    renderHistoryTable,
-  };
+    Columns returned:
+      date_display    → "Mon, 30 Mar 2026"
+      session_display → "09:48 AM"   (first login of the day)
+      today_spend     → "HH:MM:SS"   (completed + live seconds for today)
+      login_count     → int
+      logout_count    → int
+      total_spend_days→ "X Days Xh Xm" (cumulative from first day)
+    """
+    conn = get_connection()
+    cur  = conn.cursor(dictionary=True)
+    try:
+        today = date.today()
 
-})();
+        # Fetch live session seconds so today's row is accurate
+        cur.execute(
+            "SELECT login_at FROM user_sessions "
+            "WHERE login_id=%s AND is_active=1 AND DATE(login_at)=%s "
+            "LIMIT 1",
+            (login_id, today)
+        )
+        live_row  = cur.fetchone()
+        live_sec  = 0
+        if live_row:
+            live_sec = max(0, int((datetime.now() - live_row["login_at"]).total_seconds()))
 
-window.ActivityTracker = ActivityTracker;
+        # Day-wise rows with cumulative window function
+        cur.execute(
+            """SELECT
+                   activity_date,
+                   first_login_at,
+                   last_seen_at,
+                   total_active_sec,
+                   login_count,
+                   logout_count,
+                   SUM(total_active_sec) OVER (
+                       PARTITION BY login_id
+                       ORDER BY activity_date
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+                   ) AS cum_sec
+               FROM daily_activity
+               WHERE login_id=%s
+               ORDER BY activity_date DESC
+               LIMIT %s""",
+            (login_id, limit)
+        )
 
-document.addEventListener('DOMContentLoaded', () => {
-  if (localStorage.getItem('kore_token')) {
-    ActivityTracker.startSession();
-  }
-});
+        rows = []
+        for r in cur.fetchall():
+            ad  = r["activity_date"]
+            fla = r["first_login_at"]
+
+            # Add live seconds only to today's row
+            completed_sec = int(r["total_active_sec"] or 0)
+            is_today      = (ad == today) if isinstance(ad, date) else (str(ad) == str(today))
+            act_sec       = completed_sec + (live_sec if is_today else 0)
+            cum_sec       = int(r["cum_sec"] or 0) + (live_sec if is_today else 0)
+
+            rows.append({
+                "date":             str(ad),
+                "date_display":     ad.strftime("%a, %d %b %Y")
+                                    if hasattr(ad, "strftime") else str(ad),
+                "session_start":    _iso(fla),
+                "session_display":  fla.strftime("%I:%M %p") if fla else "—",
+                "last_seen":        _iso(r["last_seen_at"]),
+                "today_spend":      _fmt_hms(act_sec),
+                "login_count":      r["login_count"],
+                "logout_count":     r["logout_count"],
+                "total_spend":      _fmt_hms(cum_sec),
+                "total_spend_days": _fmt_total_days(cum_sec),
+            })
+        return rows
+    finally:
+        cur.close()
+        conn.close()
