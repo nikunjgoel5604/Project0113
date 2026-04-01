@@ -1,21 +1,51 @@
-# activity_tracker.py — Kore_data-ex  v8.5
+# activity_tracker.py — Kore_data-ex  v8.6
 # =========================================================
-# FIXES vs v8.4
+# ROOT CAUSE FIX — Session = Today after logout + re-login
 # ─────────────────────────────────────────────────────────
-# FIX — _fmt_total_days() format was too long for stat card
-#   Old: "0 Days  10h 6m" caused text to wrap inside the card.
-#   Fix: Now returns "Xd Xh Ym" — always 3 parts, short, no
-#        wrapping at any reasonable card width.
-#        "0d 10h 6m", "1d 2h 30m", "5d 0h 0m"
+# Scenario:
+#   User logs out at 10:00 AM (session A: 08:40–10:00 = 1h 20m).
+#   User re-logs in at 3:15 PM.
+#   Expected: Session resets to 00:00:00, Today = 1h 20m + afternoon.
+#   Actual:   Session = Today = time since 08:40 AM (6h 46m).
+#
+# Root cause:
+#   signOut() → endSession() → fetch('/activity/logout', keepalive=true)
+#   During page navigation the keepalive fetch sometimes fails silently.
+#   Session A stays is_active=1 in DB.
+#   On re-login, frontend calls /activity/login (no saved token).
+#   record_login() Step 1: finds is_active=1 AND DATE(login_at)=today → RESUMES.
+#   Returns 08:40 AM login_at. _loginAt = 08:40 AM.
+#   Tick: cur_sec = NOW - 08:40 AM ≈ 6h 46m. today_comp = 0 (Step 1 returned early,
+#   never fetched today's completed total). Session = Today = 6h 46m.
+#
+# Fix A — record_login() adds force_new parameter:
+#   When frontend explicitly calls /activity/login (no saved token → fresh login),
+#   it passes force_new=true. record_login(force_new=True) skips Step 1 (same-day
+#   resume check) and goes directly to Step 2 (close any stale sessions with their
+#   correct duration + logout_count=1). This guarantees:
+#   · The old session is closed with real duration credited to its own day.
+#   · Today's completed seconds are correctly accumulated.
+#   · A fresh session starts from the current moment.
+#   · Session resets to 00:00:00 on every explicit re-login.
+#
+# Fix B — /activity/logout uses sendBeacon in frontend:
+#   Replaced keepalive fetch with navigator.sendBeacon for the logout call.
+#   sendBeacon is specifically designed for page-unload data submission and
+#   is guaranteed to complete even after the page navigates away.
+#   This prevents the silent failure that caused the stale session.
+#
+# Fix C — /activity/login accepts force_new in request body:
+#   ActivityLoginReq adds force_new: bool = False.
+#   _doLogin() sends force_new=true to signal this is a new login (not a resume).
+#   _validateToken() path (page refresh) still uses force_new=false (default).
 # ─────────────────────────────────────────────────────────
-# FIXES carried from v8.4 (unchanged):
-# · get_history() adds live session seconds to today's row
-# FIXES carried from v8.3 (unchanged):
-# · validate_session() rejects cross-day sessions (CURDATE)
-# · record_logout() uses session's own date not date.today()
-# · record_login() step 1 filters to same-day sessions only
-# · record_logout() always increments logout_count
-# · stale-session closer uses logout_count=1 not 0
+# FIXES carried from v8.5:
+# · _fmt_total_days() compact "Xd Xh Ym" format
+# · get_history() adds live seconds to today's row
+# · validate_session() rejects cross-day sessions
+# · record_logout() uses session's own date
+# · record_login() same-day filter + stale-session closer
+# · logout_count always increments
 # =========================================================
 
 import logging
@@ -82,14 +112,25 @@ def record_login(
     token:      str,
     ip_address: Optional[str] = None,
     user_agent: Optional[str] = None,
+    force_new:  bool          = False,
 ) -> dict:
     """
-    Refresh-safe login.
+    Login recording — refresh-safe and force-new-safe.
 
-    1. Active session from TODAY  → resume, no new row.
-    2. Active sessions from PREVIOUS days → close them with
-       correct duration against their own date, logout_count=1.
-    3. Insert fresh session for today, increment login_count.
+    force_new=False (default — page refresh / validate path):
+      Step 1: If active same-day session exists → RESUME it.
+              login_count unchanged. Used for tab refresh, nav.
+      Step 2: Close any stale sessions (previous days).
+      Step 3: Insert new session for today.
+
+    force_new=True (explicit logout + re-login):
+      SKIPS Step 1 entirely. Goes straight to Step 2.
+      This guarantees:
+        · Any stale same-day session is closed with real duration
+          and logout_count=1 (even if keepalive logout fetch failed).
+        · today_comp is accumulated before new session starts.
+        · Session counter resets to 00:00:00 from the new login_at.
+        · login_count increments for the new login.
     """
     conn = get_connection()
     cur  = conn.cursor(dictionary=True)
@@ -97,23 +138,26 @@ def record_login(
         now   = datetime.now()
         today = date.today()
 
-        # Step 1 — same-day resume
-        cur.execute(
-            "SELECT session_token, login_at FROM user_sessions "
-            "WHERE login_id=%s AND is_active=1 AND DATE(login_at)=%s "
-            "ORDER BY login_at DESC LIMIT 1",
-            (login_id, today)
-        )
-        existing = cur.fetchone()
-        if existing:
-            logger.info("[Activity] Same-day resume — user=%s", login_id)
-            return {
-                "session_token": existing["session_token"],
-                "login_at":      _iso(existing["login_at"]),
-                "resumed":       True,
-            }
+        # ── Step 1: Same-day resume (only when force_new=False) ────────────
+        if not force_new:
+            cur.execute(
+                "SELECT session_token, login_at FROM user_sessions "
+                "WHERE login_id=%s AND is_active=1 AND DATE(login_at)=%s "
+                "ORDER BY login_at DESC LIMIT 1",
+                (login_id, today)
+            )
+            existing = cur.fetchone()
+            if existing:
+                logger.info("[Activity] Same-day resume — user=%s", login_id)
+                return {
+                    "session_token": existing["session_token"],
+                    "login_at":      _iso(existing["login_at"]),
+                    "resumed":       True,
+                }
 
-        # Step 2 — close stale sessions (any day)
+        # ── Step 2: Close ALL active sessions (any day, including same-day) ─
+        # force_new=True: also closes any same-day session that wasn't properly
+        # logged out (e.g. keepalive fetch failed during navigation).
         cur.execute(
             "SELECT id, login_at FROM user_sessions "
             "WHERE login_id=%s AND is_active=1",
@@ -139,11 +183,11 @@ def record_login(
                 (login_id, stale_date, stale["login_at"], now, stale_dur)
             )
             logger.info(
-                "[Activity] Stale closed — user=%s date=%s dur=%ss",
-                login_id, stale_date, stale_dur
+                "[Activity] Session closed on login — user=%s date=%s dur=%ss force=%s",
+                login_id, stale_date, stale_dur, force_new
             )
 
-        # Step 3 — new session row
+        # ── Step 3: Insert fresh session row ───────────────────────────────
         cur.execute(
             "INSERT INTO user_sessions "
             "(login_id, session_token, login_at, ip_address, user_agent) "
@@ -151,7 +195,8 @@ def record_login(
             (login_id, token, now, ip_address, user_agent)
         )
 
-        # Step 4 — upsert daily_activity for today (first_login_at never overwritten)
+        # ── Step 4: Upsert daily_activity for today ────────────────────────
+        # first_login_at is NEVER overwritten — it stays as the day's first login.
         cur.execute(
             """INSERT INTO daily_activity
                (login_id, activity_date, first_login_at, last_seen_at, login_count)
@@ -162,7 +207,7 @@ def record_login(
             (login_id, today, now, now)
         )
 
-        logger.info("[Activity] New login — user=%s", login_id)
+        logger.info("[Activity] New session started — user=%s force=%s", login_id, force_new)
         return {
             "session_token": token,
             "login_at":      _iso(now),

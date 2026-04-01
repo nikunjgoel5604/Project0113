@@ -36,6 +36,7 @@ class ActivityLoginReq(BaseModel):
     login_id:   str
     ip_address: Optional[str] = None
     user_agent: Optional[str] = None
+    force_new:  bool          = False   # True = explicit re-login, skip same-day resume
 
 class ValidateSessionReq(BaseModel):
     session_token: str
@@ -100,7 +101,7 @@ def activity_login(
     ip  = body.ip_address or (request.client.host if request.client else None)
     ua  = body.user_agent or request.headers.get("user-agent")
 
-    result = record_login(login_id, new_token, ip, ua)
+    result = record_login(login_id, new_token, ip, ua, force_new=body.force_new)
     return {"ok": True, **result}
 
 
