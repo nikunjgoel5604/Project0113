@@ -16,7 +16,6 @@
   <link rel="stylesheet" href="/static/css/theme.css">
 
   <style>
-    /* ── Particle canvas ── */
     #particle-bg-canvas {
       position: fixed !important;
       top: 0; left: 0;
@@ -24,7 +23,10 @@
       z-index: 0 !important;
       pointer-events: none;
     }
-    .app-shell { position: relative; z-index: 1; }
+    .app-shell {
+      position: relative;
+      z-index: 1;
+    }
     #sidebar {
       background: rgba(13, 21, 32, 0.92) !important;
       backdrop-filter: blur(12px);
@@ -40,7 +42,7 @@
       background: rgba(255, 255, 255, 0.88) !important;
     }
 
-    /* ── Login Activity section styles ── */
+    /* ── Activity Tracking styles ── */
     .activity-hero {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -176,8 +178,8 @@
           <div class="nav-item" data-section="overview">
             <span class="nav-icon">📊</span>Overview
           </div>
-          <div class="nav-item" data-section="view-data">
-            <span class="nav-icon">🔍</span>View Dataset
+          <div class="nav-item" data-section="edit-data">
+            <span class="nav-icon">✏️</span>Edit Dataset
           </div>
           <div class="nav-item" data-section="quality">
             <span class="nav-icon">✅</span>Data Quality
@@ -248,7 +250,7 @@
         </div>
       </div>
 
-      <!-- Activity — NEW -->
+      <!-- Activity -->
       <div class="sidebar-group">
         <div class="sidebar-group-header">
           <span>Activity</span><span class="group-arrow">▾</span>
@@ -262,19 +264,19 @@
 
     </nav>
 
-    <!-- Session Stats — kept; now driven by ActivityTracker (activity_tracker_ui.js) -->
+    <!-- Session Stats -->
     <div class="sidebar-session">
       <div class="session-row">
         <span>Session</span>
-        <span class="session-val" id="session-time">—</span>
+        <span class="session-val" id="session-time">0s</span>
       </div>
       <div class="session-row">
         <span>Today</span>
-        <span class="session-val" id="today-time">—</span>
+        <span class="session-val" id="today-time">0s</span>
       </div>
       <div class="session-row">
         <span>Total</span>
-        <span class="session-val" id="total-time">—</span>
+        <span class="session-val" id="total-time">0s</span>
       </div>
     </div>
 
@@ -400,7 +402,7 @@
         </div>
       </section>
 
-      <!-- ── View Dataset ───────────────────────────────────────────────────── -->
+      <!-- ── View Dataset (legacy — direct links still work) ──────────────────── -->
       <section class="content-section" id="section-view-data">
         <div class="section-header">
           <h1 class="section-title">View Dataset</h1>
@@ -421,6 +423,20 @@
         </div>
         <div id="vd-table-wrap">
           <div class="empty-state"><p>Upload a dataset to explore it.</p></div>
+        </div>
+      </section>
+
+      <!-- ── Edit Dataset (NEW v1.0 — edit_dataset.js) ──────────────────────── -->
+      <section class="content-section" id="section-edit-data">
+        <div class="section-header">
+          <h1 class="section-title">Edit Dataset</h1>
+          <p class="section-subtitle">Dual-panel editing · NaN fill · Date format · Version control</p>
+        </div>
+        <div id="ed-content">
+          <div class="empty-state">
+            <div class="empty-icon">✏️</div>
+            <p>Upload a dataset to start editing.</p>
+          </div>
         </div>
       </section>
 
@@ -596,15 +612,14 @@
         </div>
       </section>
 
-      <!-- ══ LOGIN ACTIVITY — NEW SECTION ════════════════════════════════════ -->
-      <!-- Driven by ActivityTracker (activity_tracker_ui.js) + /activity/* API -->
+      <!-- ── Login Activity ─────────────────────────────────────────────────── -->
       <section class="content-section" id="section-login-activity">
         <div class="section-header">
           <h1 class="section-title">Login Activity</h1>
           <p class="section-subtitle">Session history, time spent, and access log</p>
         </div>
 
-        <!-- 4 stat cards -->
+        <!-- Live stats row -->
         <div class="activity-stats-row" id="activity-stats-row">
           <div class="act-stat-card">
             <div class="act-icon">🟢</div>
@@ -628,7 +643,7 @@
           </div>
         </div>
 
-        <!-- First / Last access cards -->
+        <!-- First / Last access -->
         <div class="activity-hero">
           <div class="activity-access-card">
             <div class="ac-label">First Access</div>
@@ -645,7 +660,7 @@
 
         <hr class="activity-divider">
 
-        <!-- Day-wise history table -->
+        <!-- History table -->
         <div class="section-toolbar" style="margin-bottom:0.75rem;">
           <span style="font-size:0.82rem; font-weight:600; color:var(--text-secondary);">
             Day-wise History
@@ -663,7 +678,6 @@
         </div>
 
       </section>
-      <!-- ══ END LOGIN ACTIVITY ═══════════════════════════════════════════════ -->
 
     </main>
   </div>
@@ -717,19 +731,36 @@
   </div>
 </div>
 
-<!--
-  Account Settings modal — the OLD simple modal is kept here as a
-  hidden no-op so any stale references to #modal-account don't throw.
-  The REAL modal is injected at runtime by account.js.
-  Do NOT remove this div — just leave it hidden.
--->
-<div class="modal-backdrop" id="modal-account" style="display:none !important; pointer-events:none;">
-  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Account Settings" aria-hidden="true">
-    <!-- Legacy placeholder — account.js supersedes this entirely -->
-    <p id="account-name-display"    style="display:none;"></p>
-    <p id="account-email-display"   style="display:none;"></p>
-    <p id="account-login-id-display" style="display:none;"></p>
+<!-- Account Settings -->
+<div class="modal-backdrop" id="modal-account">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-label="Account Settings">
+    <h2 class="modal-title">Account Settings</h2>
+
+    <div style="margin-bottom:1.25rem; padding-bottom:1.25rem; border-bottom:1px solid var(--border);">
+      <p id="account-name-display"  style="font-weight:600; margin-bottom:4px;"></p>
+      <p id="account-email-display" style="font-size:0.83rem; color:var(--text-muted); margin-bottom:6px;"></p>
+      <p style="font-size:0.78rem; color:var(--text-muted);">
+        Login ID:&nbsp;
+        <strong id="account-login-id-display"
+                style="color:var(--text-secondary); letter-spacing:0.03em;"></strong>
+      </p>
+    </div>
+
+    <div style="background:var(--surface-2, rgba(255,255,255,0.04));
+                border-radius:8px; padding:1rem; margin-bottom:1.25rem;">
+      <p style="font-size:0.85rem; color:var(--text-secondary); margin:0; line-height:1.6;">
+        🔐 <strong>Passwordless account</strong><br>
+        Kore uses OTP-based login. No password is stored.<br>
+        To sign in again, use your <strong>Login ID</strong>, email, or phone.
+      </p>
+    </div>
+
     <p id="pw-change-msg" class="pw-msg" style="display:none;"></p>
+
+    <div class="modal-actions">
+      <button class="modal-btn-cancel" onclick="closeModal('modal-account')">Close</button>
+      <button class="btn-primary" onclick="logout()">Sign Out</button>
+    </div>
   </div>
 </div>
 
@@ -747,44 +778,23 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
-<!-- Particle Network Background — must load before Kore modules -->
 <script src="/static/Js/particle-network.js"></script>
-
-<!-- Kore core modules — load order is critical -->
 <script src="/static/Js/core.js"></script>
 <script src="/static/Js/workspace.js"></script>
 <script src="/static/Js/eda.js"></script>
+<script src="/static/Js/edit_dataset.js"></script>
 <script src="/static/Js/simulation.js"></script>
-
-<!-- Activity Tracker UI — NEW
-     Drives #session-time, #today-time, #total-time in sidebar.
-     Also populates act-* elements in the Login Activity section.
-     Requires /activity/login, /activity/logout, /activity/heartbeat,
-     /activity/dashboard, /activity/history endpoints (activity_routes.py). -->
 <script src="/static/Js/activity_tracker_ui.js"></script>
 
-<!-- Account Settings — NEW
-     Injects a full profile management modal at runtime.
-     Requires /account/* endpoints (account_routes.py) +
-     account_schema.sql run against the database. -->
-<script src="/static/Js/account.js"></script>
-
 <script>
-  /* ═══════════════════════════════════════════════════════════════
-     ACCOUNT MODAL
-     Both the sidebar avatar and the "⚙ Account" footer button call
-     this. account.js injects its own rich modal; the old #modal-account
-     div above is permanently hidden via inline style.
-  ═══════════════════════════════════════════════════════════════ */
+  /* ── Account modal ── */
   function openAccountModal() {
-    if (window.AccountSettings) {
-      AccountSettings.open();
-    }
+    loadSidebarUser();
+    const modal = document.getElementById('modal-account');
+    if (modal) modal.style.display = 'flex';
   }
 
-  /* ═══════════════════════════════════════════════════════════════
-     PREDICT MODEL SUBMIT
-  ═══════════════════════════════════════════════════════════════ */
+  /* ── Predict model submit ── */
   function submitPredictModel() {
     const select = document.getElementById('predict-target-select');
     if (!select?.value) {
@@ -797,48 +807,43 @@
       '<div class="empty-state"><p>⏳ Model training… results will appear here.</p></div>';
   }
 
-  /* ═══════════════════════════════════════════════════════════════
-     SECTION TITLES — header title syncs on nav click
-     "login-activity" added for the new section.
-  ═══════════════════════════════════════════════════════════════ */
+  /* ── Section titles ── */
   const sectionTitles = {
-    workspaces:         'Workspaces',
-    'workspace-detail': 'Workspace Detail',
-    upload:             'Upload Dataset',
-    'recycle-bin':      'Recycle Bin',
-    overview:           'Dataset Overview',
-    'view-data':        'View Dataset',
-    quality:            'Data Quality',
-    structure:          'Structure',
-    missing:            'Missing Values',
-    'value-counts':     'Value Counts',
-    'eda-accuracy':     'EDA Accuracy',
-    charts:             'Charts',
-    correlation:        'Correlation Matrix',
-    pivot:              'Pivot Table',
-    insights:           'Insights',
-    nlp:                'NLP Analytics',
-    predict:            'Predictive Modeling',
-    'shared-files':     'Shared Files',
-    'received-files':   'Received Files',
-    'login-activity':   'Login Activity',
+    workspaces:              'Workspaces',
+    'workspace-detail':      'Workspace Detail',
+    upload:                  'Upload Dataset',
+    'recycle-bin':           'Recycle Bin',
+    overview:                'Dataset Overview',
+    'view-data':             'View Dataset',
+    'edit-data':             'Edit Dataset',
+    quality:                 'Data Quality',
+    structure:               'Structure',
+    missing:                 'Missing Values',
+    'value-counts':          'Value Counts',
+    'eda-accuracy':          'EDA Accuracy',
+    charts:                  'Charts',
+    correlation:             'Correlation Matrix',
+    pivot:                   'Pivot Table',
+    insights:                'Insights',
+    nlp:                     'NLP Analytics',
+    predict:                 'Predictive Modeling',
+    'shared-files':          'Shared Files',
+    'received-files':        'Received Files',
+    'login-activity':        'Login Activity',
   };
 
   document.querySelectorAll('[data-section]').forEach(el => {
     el.addEventListener('click', () => {
       const t = document.getElementById('header-title');
       if (t) t.textContent = sectionTitles[el.dataset.section] || el.dataset.section;
-
-      /* Auto-load Login Activity data when the section is opened */
+      // Load activity section on navigate
       if (el.dataset.section === 'login-activity') {
         _actLoad();
       }
     });
   });
 
-  /* ═══════════════════════════════════════════════════════════════
-     SKELETON LOADING — placeholder on heavy sections
-  ═══════════════════════════════════════════════════════════════ */
+  /* ── Skeleton loading on heavy sections ── */
   const heavySections = new Set(['charts','correlation','view-data','insights','structure','quality']);
   document.querySelectorAll('.nav-item[data-section]').forEach(el => {
     el.addEventListener('click', () => {
@@ -850,19 +855,17 @@
         'view-data': 'vd-table-wrap',
         insights:    'insights-content',
         structure:   'structure-content',
-        quality:     'quality-content',
+        quality:     'quality-content'
       }[s];
       const el2 = document.getElementById(contentId);
       if (el2 && window.skeletonHtml) el2.innerHTML = skeletonHtml(4);
     });
   });
 
-  /* ═══════════════════════════════════════════════════════════════
-     LOGIN ACTIVITY — inline helpers for the Login Activity section.
-     ActivityTracker (activity_tracker_ui.js) handles the sidebar
-     counters; these functions populate the full activity section
-     when the user navigates to it.
-  ═══════════════════════════════════════════════════════════════ */
+  /* ══════════════════════════════════════════════════════
+     LOGIN ACTIVITY SECTION — inline logic
+     Calls GET /activity/dashboard and GET /activity/history
+  ══════════════════════════════════════════════════════ */
 
   function _authHdr() {
     return {
@@ -877,17 +880,14 @@
       .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
-  /* Populate the 4 stat cards + first/last access */
+  /* Load dashboard stats into the top cards */
   async function _actLoadDashboard() {
     try {
-      const res = await fetch('/activity/dashboard', { headers: _authHdr() });
+      const res  = await fetch('/activity/dashboard', { headers: _authHdr() });
       if (!res.ok) return;
       const d = await res.json();
 
-      const set = (id, v) => {
-        const el = document.getElementById(id);
-        if (el && v != null) el.textContent = v;
-      };
+      const set = (id, v) => { const el = document.getElementById(id); if (el && v != null) el.textContent = v; };
 
       set('act-session-val',    d.session?.active       || '00:00:00');
       set('act-today-val',      d.today?.active         || '00:00:00');
@@ -896,19 +896,19 @@
       set('act-first-access',   d.first_access?.display || '—');
       set('act-last-access',    d.last_access?.display  || '—');
 
-      /* Keep sidebar in sync */
+      // Also keep sidebar session stats in sync
       set('session-time', d.session?.active      || '—');
       set('today-time',   d.today?.active        || '—');
       set('total-time',   d.total?.lifetime_days || '—');
 
-      /* Live pulse dot */
+      // Show live dot if active session
       const dot = document.getElementById('act-live-dot');
       if (dot) dot.style.display = d.session?.is_active ? 'inline-block' : 'none';
 
-    } catch { /* silently ignore if backend not running */ }
+    } catch { /* silent */ }
   }
 
-  /* Render the day-wise history table */
+  /* Load history table */
   async function _actLoadHistory() {
     const container = document.getElementById('activity-history-content');
     if (!container) return;
@@ -919,11 +919,7 @@
       const data = await res.json();
 
       if (!data.records?.length) {
-        container.innerHTML = `
-          <div class="empty-state">
-            <div class="empty-icon">🕒</div>
-            <p>No history yet — activity is recorded as you use Kore.</p>
-          </div>`;
+        container.innerHTML = '<div class="empty-state"><div class="empty-icon">🕒</div><p>No history yet — activity is recorded as you use Kore.</p></div>';
         return;
       }
 
@@ -941,7 +937,7 @@
           ${data.total} day(s) recorded
         </div>
         <div class="table-wrap">
-          <table class="data-table" id="activity-history-table">
+          <table class="data-table">
             <thead>
               <tr>
                 <th>Date</th>
@@ -953,29 +949,25 @@
             </thead>
             <tbody>${rows}</tbody>
           </table>
-        </div>`;
-
+        </div>
+      `;
     } catch {
-      container.innerHTML = `
-        <div class="empty-state">
-          <p>Could not load history. Make sure the activity backend is running.</p>
-        </div>`;
+      container.innerHTML = '<div class="empty-state"><p>Could not load history. Make sure the activity backend is running.</p></div>';
     }
   }
 
-  /* Run both loaders in parallel */
+  /* Combined load */
   function _actLoad() {
     _actLoadDashboard();
     _actLoadHistory();
   }
 
-  /* Refresh button */
+  /* Public refresh button handler */
   function _actRefresh() {
     const container = document.getElementById('activity-history-content');
     if (container && window.skeletonHtml) container.innerHTML = skeletonHtml(3);
     _actLoad();
   }
-
 </script>
 
 </body>

@@ -1,55 +1,30 @@
 /**
- * eda.js — Kore_data-ex EDA Module  v5.1
+ * eda.js — Kore_data-ex EDA Module  v6.0
  *
- * FIXES vs v5.0
+ * CHANGES vs v5.1
  * ─────────────────────────────────────────────────────────────
- * FIX 1  renderOverview() — KEY MISMATCH
- *         Was reading: stats.missing_cells, stats.numeric_cols,
- *         stats.categorical_cols, stats.memory_usage (none exist).
- *         Now reads from: d.overview.numeric_columns.length,
- *         d.overview.categorical_columns.length,
- *         d.missing_analysis.totals.missing_cells.
+ * NEW 1  Unified Overview + Dataset Dashboard
+ *         renderOverview() now renders a full merged dashboard:
+ *         - Clickable metric cards (rows, cols, missing, numeric,
+ *           categorical, quality) each drill down inline
+ *         - Tabbed dataset preview below the cards
+ *         - Edit Dataset side navigation panel (right drawer)
  *
- * FIX 2  renderQuality() — WRONG DATA PATH
- *         Was reading d.quality.missing (does not exist).
- *         Now reads d.data_quality (quality_score, duplicates,
- *         outliers) + d.missing_analysis.before[] for the table.
+ * NEW 2  Advanced dataset view controls
+ *         HEAD / TAIL / CUSTOM modes with 25/50/75/100% slices
+ *         Custom mode: user types head N + tail M rows
  *
- * FIX 3  renderStructure() — WRONG DATA PATH
- *         Was reading d.structure / d.dtypes (neither exists).
- *         Now builds the structure table from overview columns
- *         + statistics for numeric details.
+ * NEW 3  Column Insights drill-down
+ *         Clicking Numeric Columns → distribution table per col
+ *         Clicking Categorical Columns → unique values per col
  *
- * FIX 4  renderInsights() — WRONG DATA SHAPE
- *         Was treating insights as [{type,message,column}] objects.
- *         eda_engine returns plain strings[]. Now handles both.
+ * NEW 4  Edit Dataset side panel
+ *         Slide-in right panel with quick links to:
+ *         Overview Dataset, Edit Dataset (placeholder), Data
+ *         Quality, Structure, Missing Values, Value Count,
+ *         EDA Accuracy
  *
- * FIX 5  renderCorrelation() — WRONG PATH
- *         Was reading d.correlation. Should be
- *         d.advanced_visualization.correlation.
- *
- * FIX 6  renderVDTable() — WRONG PATHS
- *         Was reading d.head, d.tail, d.missing_rows, d.slice.
- *         Now reads d.dataset_slices.head/tail/missing correctly.
- *
- * FIX 7  renderCharts() — WRONG PATH
- *         Was reading d.charts / d.visualizations (neither exists).
- *         Now builds charts from d.visualization.histograms
- *         and d.visualization.boxplots.
- *
- * FIX 8  renderMissingPanel() — WRONG PATH
- *         Was reading d.quality.missing / d.missing (neither exists).
- *         Now reads d.missing_analysis.before[].
- *
- * FIX 9  window.globalData STALE REFERENCE
- *         window.globalData = globalData assigned null at load time.
- *         After uploadFile() set globalData, window.globalData stayed
- *         null. Removed the stale export. Use the module var directly.
- *
- * FIX 10 escapeHtml / timeAgo DUPLICATE DEFINITIONS
- *         Both were defined in core.js AND at the bottom of eda.js.
- *         Removed the local private copies; kept only the window
- *         exports at the bottom (used by workspace.js/core.js).
+ * ALL v5.1 fixes kept intact, existing render functions unchanged.
  */
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -84,7 +59,7 @@ async function uploadFile(file) {
 
     const data = await res.json();
     globalData = data;
-    window._globalDataForCode = data;   // available to coding workspace
+    window._globalDataForCode = data;
 
     if (progressEl) progressEl.value = 100;
     if (statusEl)   statusEl.textContent = '✓ File processed successfully';
@@ -132,8 +107,30 @@ function requireData(sectionName) {
   return null;
 }
 
-// ─── Overview ─────────────────────────────────────────────────────────────────
+// ═══════════════════════════════════════════════════════════════════════════════
+//  UNIFIED OVERVIEW + DATASET DASHBOARD  (v6.0 — NEW)
+// ═══════════════════════════════════════════════════════════════════════════════
 
+// ── Active drill-down state ───────────────────────────────────────────────────
+let _ovDrillActive   = null;   // which card is expanded
+let _ovViewMode      = 'head'; // head | tail | custom
+let _ovViewPct       = 100;    // 25 | 50 | 75 | 100
+let _ovCustomHead    = 20;
+let _ovCustomTail    = 10;
+let _ovColFilter     = '';
+let _ovSort          = { col: null, dir: 'asc' };
+let _ovEditPanelOpen = false;
+
+// ── Colour helper for quality score ──────────────────────────────────────────
+function _qColor(score) {
+  if (score == null) return 'var(--text-muted)';
+  if (score >= 90) return '#10b981';
+  if (score >= 75) return '#3b82f6';
+  if (score >= 60) return '#f59e0b';
+  return '#ef4444';
+}
+
+// ── Main render entry ─────────────────────────────────────────────────────────
 function renderOverview(data) {
   const container = document.getElementById('overview-content');
   if (!container) return;
@@ -146,52 +143,752 @@ function renderOverview(data) {
   const totals = ma.totals              || {};
   const dq     = d.data_quality         || {};
   const perf   = d._performance_metrics || {};
+  const acc    = d.eda_accuracy          || {};
 
-  const rows         = ov.rows       || '—';
-  const cols         = ov.columns    || '—';
-  const numCols      = (ov.numeric_columns     || []).length || '—';
-  const catCols      = (ov.categorical_columns || []).length || '—';
-  const missingCells = totals.missing_cells ?? '—';
-  const qualScore    = dq.quality_score != null ? dq.quality_score + '/100' : '—';
+  const rows         = ov.rows       ?? '—';
+  const cols         = ov.columns    ?? '—';
+  const numCols      = (ov.numeric_columns     || []);
+  const catCols      = (ov.categorical_columns || []);
+  const missingCells = totals.missing_cells   ?? 0;
+  const qualScore    = dq.quality_score       ?? null;
+  const grade        = acc.grade              || '—';
+  const accColor     = _qColor(qualScore);
 
   container.innerHTML = `
-    <div class="overview-grid">
-      <div class="stat-card">
-        <div class="stat-icon">📋</div>
-        <div class="stat-value">${typeof rows === 'number' ? rows.toLocaleString() : rows}</div>
-        <div class="stat-label">Rows</div>
+    <!-- ── Edit Panel Overlay ── -->
+    <div id="ov-edit-overlay" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.45);
+         z-index:800; backdrop-filter:blur(2px);" onclick="_ovCloseEditPanel()"></div>
+
+    <!-- ── Edit Dataset Side Panel ── -->
+    <div id="ov-edit-panel" style="
+      position:fixed; top:0; right:0; height:100vh; width:260px;
+      background:var(--surface); border-left:1px solid var(--border);
+      z-index:900; transform:translateX(100%); transition:transform 0.28s cubic-bezier(.4,0,.2,1);
+      display:flex; flex-direction:column; box-shadow:-8px 0 32px rgba(0,0,0,0.35);
+      overflow:hidden;">
+
+      <div style="padding:1.25rem 1.25rem 1rem; border-bottom:1px solid var(--border);
+                  display:flex; align-items:center; justify-content:space-between;">
+        <span style="font-family:var(--font-display); font-weight:700; font-size:0.95rem;">
+          ✏️ Edit Dataset
+        </span>
+        <button onclick="_ovCloseEditPanel()" style="background:none; border:none; color:var(--text-muted);
+                cursor:pointer; font-size:1.1rem; padding:2px 6px; border-radius:4px;
+                transition:color 0.15s;" title="Close">✕</button>
       </div>
-      <div class="stat-card">
-        <div class="stat-icon">📐</div>
-        <div class="stat-value">${cols}</div>
-        <div class="stat-label">Columns</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">⚠️</div>
-        <div class="stat-value">${typeof missingCells === 'number' ? missingCells.toLocaleString() : missingCells}</div>
-        <div class="stat-label">Missing Cells</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔢</div>
-        <div class="stat-value">${numCols}</div>
-        <div class="stat-label">Numeric Columns</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔤</div>
-        <div class="stat-value">${catCols}</div>
-        <div class="stat-label">Categorical Columns</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">⭐</div>
-        <div class="stat-value">${qualScore}</div>
-        <div class="stat-label">Quality Score</div>
+
+      <nav style="flex:1; overflow-y:auto; padding:0.75rem 0;">
+        ${[
+          { icon: '📊', label: 'Overview Dataset',  action: `_ovCloseEditPanel(); showSection('overview')` },
+          { icon: '✏️', label: 'Edit Dataset',       action: `_ovShowEditNotice()` },
+          { icon: '✅', label: 'Data Quality',       action: `_ovCloseEditPanel(); showSection('quality'); renderQuality()` },
+          { icon: '📐', label: 'Structure',          action: `_ovCloseEditPanel(); showSection('structure'); renderStructure()` },
+          { icon: '⚠️', label: 'Missing Values',    action: `_ovCloseEditPanel(); showSection('missing'); renderMissingPanel()` },
+          { icon: '🔢', label: 'Value Count',        action: `_ovCloseEditPanel(); showSection('value-counts'); renderValueCounts()` },
+          { icon: '🎯', label: 'EDA Accuracy',       action: `_ovCloseEditPanel(); showSection('eda-accuracy'); renderEDAAccuracy()` },
+        ].map(item => `
+          <div onclick="${item.action}" style="
+            display:flex; align-items:center; gap:10px; padding:10px 1.25rem;
+            cursor:pointer; font-size:0.85rem; color:var(--text-secondary);
+            border-radius:8px; margin:1px 8px; transition:all 0.15s;
+            user-select:none;"
+            onmouseover="this.style.background='var(--surface-2)'; this.style.color='var(--text)'"
+            onmouseout="this.style.background=''; this.style.color='var(--text-secondary)'">
+            <span style="width:18px; text-align:center;">${item.icon}</span>
+            ${item.label}
+          </div>`).join('')}
+
+        <div id="ov-edit-notice" style="display:none; margin:0.75rem 1rem;
+             background:var(--accent-dim); border:1px solid var(--accent);
+             border-radius:8px; padding:0.85rem; font-size:0.78rem;
+             color:var(--text-secondary); line-height:1.6;">
+          <strong style="color:var(--accent);">Edit Dataset</strong><br>
+          Column rename, type casting, row deletion, and value replacement are coming in <strong>Phase 7 — ETL Pipeline</strong>. 🚀
+        </div>
+      </nav>
+
+      <div style="padding:1rem 1.25rem; border-top:1px solid var(--border);
+                  font-size:0.72rem; color:var(--text-muted); line-height:1.5;">
+        Dataset editing tools<br>activate after ETL module.
       </div>
     </div>
-    ${perf.total_time_ms ? `<p class="overview-meta">Processed in ${perf.total_time_ms} ms · ${perf.file_name || ''}</p>` : ''}
+
+    <!-- ── Top Action Bar ── -->
+    <div style="display:flex; align-items:center; justify-content:space-between;
+                flex-wrap:wrap; gap:0.75rem; margin-bottom:1.25rem;">
+      <div>
+        <h2 style="font-family:var(--font-display); font-size:1.2rem; font-weight:700;
+                   letter-spacing:-0.02em; margin-bottom:2px;">Dataset Overview</h2>
+        <span style="font-size:0.78rem; color:var(--text-muted);">
+          ${perf.file_name ? escapeHtml(perf.file_name) + ' · ' : ''}
+          ${perf.total_time_ms ? 'processed in ' + perf.total_time_ms + ' ms' : ''}
+        </span>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button onclick="ExportManager.exportFullReport()" class="btn-export">⬇ Report</button>
+        <button onclick="_ovOpenEditPanel()" style="
+          display:inline-flex; align-items:center; gap:6px;
+          padding:8px 14px; background:var(--accent); color:#fff; border:none;
+          border-radius:var(--radius-sm); font-family:var(--font-body); font-size:0.83rem;
+          font-weight:600; cursor:pointer; transition:all 0.2s;"
+          onmouseover="this.style.background='#2563eb'"
+          onmouseout="this.style.background='var(--accent)'">
+          ✏️ Edit Dataset
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Metric Cards Row ── -->
+    <div id="ov-cards-row" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(145px,1fr));
+         gap:0.85rem; margin-bottom:1.25rem;">
+
+      <!-- Rows -->
+      <div class="ov-metric-card" data-drill="rows" onclick="_ovDrill('rows')" title="Click to inspect structure">
+        <div class="ov-card-icon">📋</div>
+        <div class="ov-card-val" id="ovc-rows">${typeof rows === 'number' ? rows.toLocaleString() : rows}</div>
+        <div class="ov-card-lbl">Rows</div>
+        <div class="ov-card-hint">↓ view structure</div>
+      </div>
+
+      <!-- Columns -->
+      <div class="ov-metric-card" data-drill="cols" onclick="_ovDrill('cols')" title="Click to inspect columns">
+        <div class="ov-card-icon">📐</div>
+        <div class="ov-card-val" id="ovc-cols">${cols}</div>
+        <div class="ov-card-lbl">Columns</div>
+        <div class="ov-card-hint">↓ view columns</div>
+      </div>
+
+      <!-- Missing Cells -->
+      <div class="ov-metric-card" data-drill="missing" onclick="_ovDrill('missing')" title="Click to see missing values">
+        <div class="ov-card-icon">⚠️</div>
+        <div class="ov-card-val" id="ovc-missing" style="color:${missingCells > 0 ? '#f59e0b' : '#10b981'}">
+          ${typeof missingCells === 'number' ? missingCells.toLocaleString() : missingCells}
+        </div>
+        <div class="ov-card-lbl">Missing Cells</div>
+        <div class="ov-card-hint">↓ column-wise</div>
+      </div>
+
+      <!-- Numeric Columns -->
+      <div class="ov-metric-card" data-drill="numeric" onclick="_ovDrill('numeric')" title="Click to view numeric columns">
+        <div class="ov-card-icon">🔢</div>
+        <div class="ov-card-val" id="ovc-numeric">${numCols.length}</div>
+        <div class="ov-card-lbl">Numeric Cols</div>
+        <div class="ov-card-hint">↓ view values</div>
+      </div>
+
+      <!-- Categorical Columns -->
+      <div class="ov-metric-card" data-drill="categorical" onclick="_ovDrill('categorical')" title="Click to view categorical columns">
+        <div class="ov-card-icon">🔤</div>
+        <div class="ov-card-val" id="ovc-categorical">${catCols.length}</div>
+        <div class="ov-card-lbl">Categorical Cols</div>
+        <div class="ov-card-hint">↓ view values</div>
+      </div>
+
+      <!-- Quality Score -->
+      <div class="ov-metric-card" data-drill="quality" onclick="_ovDrill('quality')" title="Click to see score breakdown">
+        <div class="ov-card-icon">⭐</div>
+        <div class="ov-card-val" id="ovc-quality" style="color:${accColor}">
+          ${qualScore != null ? qualScore + '/100' : '—'}
+        </div>
+        <div class="ov-card-lbl">Quality Score</div>
+        <div class="ov-card-hint" style="color:${accColor}">Grade ${grade}</div>
+      </div>
+
+    </div>
+
+    <!-- ── Drill-down Panel ── -->
+    <div id="ov-drill-panel" style="display:none; background:var(--surface);
+         border:1px solid var(--border); border-radius:var(--radius); padding:1.25rem;
+         margin-bottom:1.25rem; animation:slideIn 0.2s ease;">
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:1rem;">
+        <span id="ov-drill-title" style="font-weight:700; font-size:0.9rem;
+              font-family:var(--font-display); color:var(--text-secondary);"></span>
+        <button onclick="_ovCloseDrill()" style="background:var(--surface-2); border:1px solid var(--border);
+                border-radius:6px; color:var(--text-muted); cursor:pointer; padding:3px 10px;
+                font-size:0.8rem;">✕ Close</button>
+      </div>
+      <div id="ov-drill-content"></div>
+    </div>
+
+    <!-- ── Dataset View Section ── -->
+    <div style="background:var(--surface); border:1px solid var(--border);
+         border-radius:var(--radius); overflow:hidden;">
+
+      <!-- View controls header -->
+      <div style="padding:0.85rem 1.25rem; border-bottom:1px solid var(--border);
+                  display:flex; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+
+        <!-- Mode tabs -->
+        <div style="display:flex; background:var(--surface-2); border-radius:8px; padding:3px; gap:2px;">
+          ${['head','tail','custom'].map(m => `
+            <button id="ov-mode-${m}" onclick="_ovSetMode('${m}')" style="
+              padding:5px 12px; border:none; border-radius:6px; font-size:0.8rem;
+              font-family:var(--font-body); cursor:pointer; font-weight:500;
+              transition:all 0.15s;
+              background:${_ovViewMode===m ? 'var(--accent)' : 'transparent'};
+              color:${_ovViewMode===m ? '#fff' : 'var(--text-muted)'};">
+              ${m.charAt(0).toUpperCase()+m.slice(1)}
+            </button>`).join('')}
+        </div>
+
+        <!-- Percentage slice buttons (hidden for custom mode) -->
+        <div id="ov-pct-btns" style="display:flex; gap:4px; ${_ovViewMode==='custom'?'visibility:hidden':''}">
+          ${[25,50,75,100].map(p => `
+            <button onclick="_ovSetPct(${p})" style="
+              padding:5px 10px; border:1px solid ${_ovViewPct===p?'var(--accent)':'var(--border)'};
+              border-radius:6px; font-size:0.78rem; font-family:var(--font-body);
+              background:${_ovViewPct===p?'var(--accent-dim)':'var(--surface-2)'};
+              color:${_ovViewPct===p?'var(--accent)':'var(--text-muted)'};
+              cursor:pointer; transition:all 0.15s;">${p}%</button>`).join('')}
+        </div>
+
+        <!-- Custom inputs (shown only in custom mode) -->
+        <div id="ov-custom-inputs" style="display:${_ovViewMode==='custom'?'flex':'none'}; gap:8px; align-items:center;">
+          <label style="font-size:0.78rem; color:var(--text-muted);">Head</label>
+          <input type="number" id="ov-custom-head" value="${_ovCustomHead}" min="1" max="500"
+                 style="width:64px; padding:5px 8px; background:var(--surface-2); border:1px solid var(--border);
+                        border-radius:6px; color:var(--text); font-size:0.8rem; text-align:center;"
+                 onchange="_ovCustomHead=+this.value; _ovRenderTable()">
+          <label style="font-size:0.78rem; color:var(--text-muted);">Tail</label>
+          <input type="number" id="ov-custom-tail" value="${_ovCustomTail}" min="0" max="500"
+                 style="width:64px; padding:5px 8px; background:var(--surface-2); border:1px solid var(--border);
+                        border-radius:6px; color:var(--text); font-size:0.8rem; text-align:center;"
+                 onchange="_ovCustomTail=+this.value; _ovRenderTable()">
+          <button onclick="_ovRenderTable()" style="padding:5px 12px; background:var(--accent); color:#fff;
+                  border:none; border-radius:6px; font-size:0.78rem; cursor:pointer;">Apply</button>
+        </div>
+
+        <!-- Spacer -->
+        <div style="flex:1;"></div>
+
+        <!-- Search & Export -->
+        <input type="text" id="ov-col-filter" placeholder="Filter columns or values…"
+               style="padding:6px 10px; background:var(--surface-2); border:1px solid var(--border);
+                      border-radius:6px; color:var(--text); font-size:0.8rem; width:190px;"
+               oninput="_ovColFilter=this.value; _ovRenderTable()">
+        <button onclick="ExportManager.exportTableCSV('ov-data-table','dataset_view')"
+                class="btn-export" style="white-space:nowrap;">⬇ CSV</button>
+      </div>
+
+      <!-- Table meta info -->
+      <div id="ov-table-meta" style="padding:0.5rem 1.25rem; font-size:0.75rem;
+           color:var(--text-muted); font-family:var(--font-mono);
+           border-bottom:1px solid var(--border); background:var(--surface-2);"></div>
+
+      <!-- Table -->
+      <div id="ov-table-wrap" style="overflow-x:auto; max-height:520px; overflow-y:auto;">
+        <div class="empty-state" style="padding:3rem;"><p>Loading dataset…</p></div>
+      </div>
+
+    </div>
   `;
+
+  // Inject styles for metric cards
+  _ovInjectStyles();
+
+  // Initial table render
+  _ovRenderTable();
 }
 
-// ─── Data Quality ─────────────────────────────────────────────────────────────
+// ── Inject card styles once ───────────────────────────────────────────────────
+function _ovInjectStyles() {
+  if (document.getElementById('ov-styles')) return;
+  const s = document.createElement('style');
+  s.id = 'ov-styles';
+  s.textContent = `
+    .ov-metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.18s, box-shadow 0.18s, transform 0.15s;
+      user-select: none;
+      position: relative;
+    }
+    .ov-metric-card:hover {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-dim);
+      transform: translateY(-2px);
+    }
+    .ov-metric-card.active {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .ov-card-icon  { font-size: 1.4rem; margin-bottom: 0.4rem; }
+    .ov-card-val   { font-family: var(--font-mono); font-size: 1.35rem;
+                     font-weight: 600; color: var(--text); margin-bottom: 0.2rem; }
+    .ov-card-lbl   { font-size: 0.72rem; color: var(--text-muted);
+                     text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.15rem; }
+    .ov-card-hint  { font-size: 0.68rem; color: var(--accent); opacity: 0; transition: opacity 0.15s; }
+    .ov-metric-card:hover .ov-card-hint { opacity: 1; }
+    .ov-col-tag {
+      display:inline-flex; align-items:center; gap:5px;
+      padding:3px 9px; border-radius:20px; font-size:0.75rem; font-weight:600;
+      cursor:default;
+    }
+    .ov-col-tag.numeric      { background:var(--accent-dim);        color:var(--accent); }
+    .ov-col-tag.categorical  { background:var(--accent-2-dim);       color:var(--accent-2); }
+    .ov-sort-btn { cursor:pointer; opacity:0.5; font-size:0.7rem; margin-left:3px; }
+    .ov-sort-btn:hover { opacity:1; }
+    @keyframes slideIn {
+      from { opacity:0; transform:translateY(-8px); }
+      to   { opacity:1; transform:none; }
+    }
+  `;
+  document.head.appendChild(s);
+}
+
+// ── Edit panel open / close ───────────────────────────────────────────────────
+function _ovOpenEditPanel() {
+  _ovEditPanelOpen = true;
+  const panel   = document.getElementById('ov-edit-panel');
+  const overlay = document.getElementById('ov-edit-overlay');
+  if (panel)   panel.style.transform   = 'translateX(0)';
+  if (overlay) overlay.style.display   = 'block';
+}
+
+function _ovCloseEditPanel() {
+  _ovEditPanelOpen = false;
+  const panel   = document.getElementById('ov-edit-panel');
+  const overlay = document.getElementById('ov-edit-overlay');
+  if (panel)   panel.style.transform   = 'translateX(100%)';
+  if (overlay) overlay.style.display   = 'none';
+  const notice = document.getElementById('ov-edit-notice');
+  if (notice) notice.style.display = 'none';
+}
+
+function _ovShowEditNotice() {
+  const notice = document.getElementById('ov-edit-notice');
+  if (notice) notice.style.display = notice.style.display === 'block' ? 'none' : 'block';
+}
+
+// ── Drill-down logic ──────────────────────────────────────────────────────────
+function _ovDrill(type) {
+  const d      = globalData;
+  if (!d) return;
+
+  const panel = document.getElementById('ov-drill-panel');
+  const title = document.getElementById('ov-drill-title');
+  const body  = document.getElementById('ov-drill-content');
+  if (!panel || !title || !body) return;
+
+  // Toggle off if same card
+  if (_ovDrillActive === type) {
+    _ovCloseDrill();
+    return;
+  }
+  _ovDrillActive = type;
+
+  // Highlight active card
+  document.querySelectorAll('.ov-metric-card').forEach(c =>
+    c.classList.toggle('active', c.dataset.drill === type));
+
+  panel.style.display = 'block';
+
+  const ov   = d.overview         || {};
+  const ma   = d.missing_analysis || {};
+  const dq   = d.data_quality     || {};
+  const st   = d.statistics       || {};
+  const vc   = d.value_counts     || {};
+  const acc  = d.eda_accuracy      || {};
+  const nu   = d.nunique           || {};
+
+  switch (type) {
+
+    // ── Rows → show row count + date/time info ────────────────────────────
+    case 'rows': {
+      title.textContent = '📋 Row Information';
+      const dateCols = (ov.datetime_columns || []);
+      body.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:0.75rem;">
+          ${_drillCard('Total Rows', (ov.rows || 0).toLocaleString(), '📋')}
+          ${_drillCard('Columns', ov.columns || 0, '📐')}
+          ${_drillCard('Duplicates', (dq.duplicates || 0).toLocaleString(), '🔁', dq.duplicates > 0 ? '#f59e0b' : '#10b981')}
+          ${_drillCard('DateTime Cols', dateCols.length, '📅')}
+        </div>
+        ${dateCols.length ? `
+          <div style="margin-top:1rem;">
+            <div style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        letter-spacing:0.06em; margin-bottom:0.5rem;">DATE / TIME COLUMNS</div>
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              ${dateCols.map(c => `<span class="ov-col-tag numeric">${escapeHtml(c)}</span>`).join('')}
+            </div>
+          </div>` : ''}
+        ${(ov.date_formats && Object.keys(ov.date_formats).length) ? `
+          <div style="margin-top:0.75rem;">
+            <div style="font-size:0.75rem; font-weight:600; color:var(--text-muted);
+                        letter-spacing:0.06em; margin-bottom:0.5rem;">DETECTED DATE FORMATS</div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:4px;">
+              ${Object.entries(ov.date_formats).map(([col, fmt]) =>
+                `<div style="font-size:0.78rem; padding:4px 8px; background:var(--surface-2);
+                             border-radius:5px; font-family:var(--font-mono);">
+                   <span style="color:var(--text-secondary);">${escapeHtml(col)}</span>
+                   <span style="color:var(--text-muted);"> → ${escapeHtml(fmt)}</span>
+                 </div>`
+              ).join('')}
+            </div>
+          </div>` : ''}
+      `;
+      break;
+    }
+
+    // ── Cols → dataset structure table ───────────────────────────────────
+    case 'cols': {
+      title.textContent = '📐 Column Structure';
+      const numC  = new Set(ov.numeric_columns     || []);
+      const catC  = new Set(ov.categorical_columns || []);
+      const dateC = new Set(ov.datetime_columns    || []);
+      const allC  = [...numC, ...catC, ...dateC];
+      body.innerHTML = `
+        <div style="overflow-x:auto; max-height:320px; overflow-y:auto;">
+          <table class="data-table" style="min-width:500px;">
+            <thead><tr>
+              <th>#</th><th>Column</th><th>Type</th>
+              <th>Unique</th><th>Summary</th>
+            </tr></thead>
+            <tbody>
+              ${allC.map((col, i) => {
+                const dtype = dateC.has(col) ? 'datetime' : catC.has(col) ? 'categorical' : 'numeric';
+                const s     = st[col] || {};
+                const uniq  = nu[col] ?? '—';
+                const summ  = s.mean != null
+                  ? `μ=${s.mean} σ=${s.std}`
+                  : (vc[col] ? Object.keys(vc[col]).slice(0,3).join(', ') : '—');
+                return `<tr>
+                  <td style="color:var(--text-muted); font-family:var(--font-mono);">${i+1}</td>
+                  <td style="font-weight:600;">${escapeHtml(col)}</td>
+                  <td><span class="dtype-badge dtype-${dtype}">${dtype}</span></td>
+                  <td style="font-family:var(--font-mono);">${typeof uniq==='number'?uniq.toLocaleString():uniq}</td>
+                  <td style="font-size:0.75rem; color:var(--text-muted); font-family:var(--font-mono);">${escapeHtml(String(summ))}</td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>`;
+      break;
+    }
+
+    // ── Missing cells → column-wise breakdown ─────────────────────────────
+    case 'missing': {
+      title.textContent = '⚠️ Missing Values — Column Breakdown';
+      const before = ma.before || [];
+      if (!before.length) {
+        body.innerHTML = `<div style="text-align:center; padding:2rem; color:#10b981; font-weight:600;">
+          ✅ No missing values — dataset is clean!
+        </div>`;
+      } else {
+        body.innerHTML = `
+          <div style="overflow-x:auto; max-height:320px; overflow-y:auto;">
+            <table class="data-table">
+              <thead><tr><th>Column</th><th>Type</th><th>Missing</th><th>%</th><th>Strategy Used</th></tr></thead>
+              <tbody>
+                ${before.map(col => {
+                  const pct   = col.missing_pct || 0;
+                  const color = pct > 50 ? '#ef4444' : pct > 20 ? '#f59e0b' : '#10b981';
+                  const report = (ma.after || []).find(a => a.col === col.col) || {};
+                  return `<tr>
+                    <td style="font-weight:600;">${escapeHtml(col.col)}</td>
+                    <td><span class="dtype-badge dtype-${col.col_type?.toLowerCase()||'object'}">${col.col_type||'—'}</span></td>
+                    <td style="font-family:var(--font-mono); color:${color};">${col.missing_count.toLocaleString()}</td>
+                    <td>
+                      <div class="pct-bar-wrap">
+                        <div class="pct-bar" style="width:${Math.min(pct,100)}%; background:${color};"></div>
+                        <span style="color:${color};">${pct}%</span>
+                      </div>
+                    </td>
+                    <td style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(report.strategy||col.col_type||'—')}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+      break;
+    }
+
+    // ── Numeric → per-column distribution ────────────────────────────────
+    case 'numeric': {
+      title.textContent = '🔢 Numeric Columns — Distribution';
+      const numCols = ov.numeric_columns || [];
+      if (!numCols.length) {
+        body.innerHTML = '<div style="color:var(--text-muted); font-size:0.85rem;">No numeric columns found.</div>';
+      } else {
+        body.innerHTML = `
+          <div style="overflow-x:auto; max-height:340px; overflow-y:auto;">
+            <table class="data-table" style="min-width:640px;">
+              <thead><tr>
+                <th>Column</th><th>Mean</th><th>Median</th><th>Std Dev</th>
+                <th>Min</th><th>Max</th><th>Skewness</th><th>Non-Null</th>
+              </tr></thead>
+              <tbody>
+                ${numCols.map(col => {
+                  const s   = st[col] || {};
+                  const skew = s.skewness;
+                  const skewColor = skew != null && Math.abs(skew) > 1 ? '#f59e0b' : '#10b981';
+                  return `<tr>
+                    <td><span class="ov-col-tag numeric">${escapeHtml(col)}</span></td>
+                    <td style="font-family:var(--font-mono);">${s.mean ?? '—'}</td>
+                    <td style="font-family:var(--font-mono);">${s.median ?? '—'}</td>
+                    <td style="font-family:var(--font-mono);">${s.std ?? '—'}</td>
+                    <td style="font-family:var(--font-mono);">${s.min ?? '—'}</td>
+                    <td style="font-family:var(--font-mono);">${s.max ?? '—'}</td>
+                    <td style="font-family:var(--font-mono); color:${skewColor};">${skew ?? '—'}</td>
+                    <td style="font-family:var(--font-mono);">${(s.non_null_count ?? '—').toLocaleString?.() ?? s.non_null_count}</td>
+                  </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+      break;
+    }
+
+    // ── Categorical → unique values per column ────────────────────────────
+    case 'categorical': {
+      title.textContent = '🔤 Categorical Columns — Unique Values';
+      const catCols = ov.categorical_columns || [];
+      if (!catCols.length) {
+        body.innerHTML = '<div style="color:var(--text-muted); font-size:0.85rem;">No categorical columns found.</div>';
+      } else {
+        body.innerHTML = `
+          <div style="display:flex; flex-direction:column; gap:0.75rem; max-height:360px; overflow-y:auto;">
+            ${catCols.map(col => {
+              const counts  = vc[col] || {};
+              const entries = Object.entries(counts).slice(0, 10);
+              const uniq    = nu[col] ?? entries.length;
+              return `
+                <div style="background:var(--surface-2); border:1px solid var(--border);
+                            border-radius:8px; padding:0.85rem;">
+                  <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.5rem;">
+                    <span class="ov-col-tag categorical">${escapeHtml(col)}</span>
+                    <span style="font-size:0.72rem; color:var(--text-muted);">${uniq} unique</span>
+                  </div>
+                  <div style="display:flex; flex-wrap:wrap; gap:5px;">
+                    ${entries.map(([val, cnt]) =>
+                      `<span style="display:inline-flex; align-items:center; gap:4px; padding:2px 8px;
+                                    border-radius:12px; font-size:0.73rem; background:var(--surface);
+                                    border:1px solid var(--border); color:var(--text-secondary);">
+                        ${escapeHtml(String(val))}
+                        <span style="color:var(--text-muted);">${cnt}</span>
+                       </span>`).join('')}
+                    ${Object.keys(counts).length > 10
+                      ? `<span style="font-size:0.72rem; color:var(--text-muted); padding:2px 6px;">
+                           +${Object.keys(counts).length - 10} more…</span>` : ''}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>`;
+      }
+      break;
+    }
+
+    // ── Quality Score → breakdown ─────────────────────────────────────────
+    case 'quality': {
+      title.textContent = '⭐ Quality Score — Breakdown';
+      const dims = [
+        { key: 'completeness', label: 'Completeness', w: '25%', icon: '📋' },
+        { key: 'validity',     label: 'Validity',     w: '20%', icon: '✅' },
+        { key: 'consistency',  label: 'Consistency',  w: '20%', icon: '🔗' },
+        { key: 'uniqueness',   label: 'Uniqueness',   w: '20%', icon: '🔑' },
+        { key: 'integrity',    label: 'Integrity',    w: '15%', icon: '🛡' },
+      ];
+      body.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:0.75rem; margin-bottom:1rem;">
+          ${dims.map(dim => {
+            const v = acc[dim.key];
+            const c = _qColor(v);
+            return `<div style="background:var(--surface-2); border:1px solid var(--border);
+                                border-radius:8px; padding:0.85rem; text-align:center;">
+              <div style="font-size:1rem; margin-bottom:0.3rem;">${dim.icon}</div>
+              <div style="font-size:1.2rem; font-weight:700; color:${c}; font-family:var(--font-mono);">
+                ${v != null ? v + '%' : '—'}
+              </div>
+              <div style="font-size:0.72rem; color:var(--text-muted); margin:2px 0;">${dim.label}</div>
+              <div style="font-size:0.67rem; color:var(--text-muted);">weight ${dim.w}</div>
+              <div style="height:4px; border-radius:2px; background:var(--border); overflow:hidden; margin-top:6px;">
+                <div style="height:100%; width:${v||0}%; background:${c};"></div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="background:var(--surface-2); border-radius:8px; padding:0.85rem; font-size:0.8rem;
+                    color:var(--text-secondary); line-height:1.7; border:1px solid var(--border);">
+          ${(acc.issues || []).map(i => `<div>⚠ ${escapeHtml(i)}</div>`).join('') ||
+            '<div style="color:#10b981;">✓ No issues detected</div>'}
+        </div>
+        <div style="margin-top:0.5rem; text-align:right;">
+          <button onclick="_ovCloseDrill(); showSection('eda-accuracy'); renderEDAAccuracy()"
+                  style="font-size:0.78rem; color:var(--accent); background:none; border:none;
+                         cursor:pointer; text-decoration:underline;">
+            View full EDA Accuracy report →
+          </button>
+        </div>`;
+      break;
+    }
+  }
+}
+
+function _drillCard(label, value, icon, color = 'var(--text)') {
+  return `<div style="background:var(--surface-2); border:1px solid var(--border);
+               border-radius:8px; padding:1rem; text-align:center;">
+    <div style="font-size:1.2rem; margin-bottom:0.3rem;">${icon}</div>
+    <div style="font-family:var(--font-mono); font-size:1.2rem; font-weight:600; color:${color};">${value}</div>
+    <div style="font-size:0.72rem; color:var(--text-muted);">${label}</div>
+  </div>`;
+}
+
+function _ovCloseDrill() {
+  _ovDrillActive = null;
+  const panel = document.getElementById('ov-drill-panel');
+  if (panel) panel.style.display = 'none';
+  document.querySelectorAll('.ov-metric-card').forEach(c => c.classList.remove('active'));
+}
+
+// ── View mode helpers ─────────────────────────────────────────────────────────
+function _ovSetMode(mode) {
+  _ovViewMode = mode;
+  // Update tab buttons
+  ['head','tail','custom'].forEach(m => {
+    const btn = document.getElementById('ov-mode-' + m);
+    if (btn) {
+      btn.style.background = m === mode ? 'var(--accent)' : 'transparent';
+      btn.style.color      = m === mode ? '#fff' : 'var(--text-muted)';
+    }
+  });
+  // Show/hide pct buttons and custom inputs
+  const pctRow   = document.getElementById('ov-pct-btns');
+  const custRow  = document.getElementById('ov-custom-inputs');
+  if (pctRow)  pctRow.style.visibility  = mode === 'custom' ? 'hidden' : 'visible';
+  if (custRow) custRow.style.display    = mode === 'custom' ? 'flex' : 'none';
+  _ovRenderTable();
+}
+
+function _ovSetPct(pct) {
+  _ovViewPct = pct;
+  [25,50,75,100].forEach(p => {
+    const btns = document.querySelectorAll(`[onclick="_ovSetPct(${p})"]`);
+    btns.forEach(b => {
+      b.style.borderColor  = p === pct ? 'var(--accent)' : 'var(--border)';
+      b.style.background   = p === pct ? 'var(--accent-dim)' : 'var(--surface-2)';
+      b.style.color        = p === pct ? 'var(--accent)' : 'var(--text-muted)';
+    });
+  });
+  _ovRenderTable();
+}
+
+// ── Render table based on current mode/state ──────────────────────────────────
+function _ovRenderTable() {
+  const d = globalData;
+  if (!d) return;
+
+  const wrap = document.getElementById('ov-table-wrap');
+  const meta = document.getElementById('ov-table-meta');
+  if (!wrap) return;
+
+  const slices = d.dataset_slices || {};
+  let rows = [];
+
+  if (_ovViewMode === 'head') {
+    rows = slices.head?.[String(_ovViewPct)] || slices.head?.['100'] || [];
+  } else if (_ovViewMode === 'tail') {
+    rows = slices.tail?.[String(_ovViewPct)] || slices.tail?.['100'] || [];
+  } else if (_ovViewMode === 'custom') {
+    // head N rows + tail M rows (combined, de-duplicated by position)
+    const allRows = slices.head?.['100'] || [];
+    const total   = allRows.length;
+    const headN   = Math.min(_ovCustomHead, total);
+    const tailN   = Math.min(_ovCustomTail, total - headN);
+    rows = [
+      ...allRows.slice(0, headN).map((r,i) => ({ ...r, _section: `head[${i+1}]` })),
+      ...(tailN > 0 ? allRows.slice(total - tailN).map((r,i) => ({ ...r, _section: `tail[${i+1}]` })) : []),
+    ];
+  }
+
+  // Column filter
+  const q = (_ovColFilter || '').toLowerCase().trim();
+  let headers = rows.length > 0 ? Object.keys(rows[0]).filter(h => h !== '_section') : [];
+
+  if (q) {
+    // Filter columns by name first
+    const colMatch = headers.filter(h => h.toLowerCase().includes(q));
+    if (colMatch.length > 0) {
+      headers = colMatch;
+    } else {
+      // Filter rows by value
+      rows = rows.filter(r => headers.some(h => String(r[h] ?? '').toLowerCase().includes(q)));
+    }
+  }
+
+  if (rows.length === 0 || headers.length === 0) {
+    wrap.innerHTML = '<div class="empty-state" style="padding:3rem;"><p>No rows match your filter.</p></div>';
+    if (meta) meta.textContent = '';
+    return;
+  }
+
+  if (meta) {
+    const totalCols = Object.keys(rows[0]).filter(h => h !== '_section').length;
+    meta.textContent = `Showing ${rows.length.toLocaleString()} rows · ${headers.length} of ${totalCols} columns` +
+      (_ovViewMode === 'custom' ? ` (Head ${_ovCustomHead} + Tail ${_ovCustomTail})` : ` · ${_ovViewMode} ${_ovViewPct}%`);
+  }
+
+  const hasSection = _ovViewMode === 'custom';
+
+  wrap.innerHTML = `
+    <table class="data-table" id="ov-data-table" style="min-width:max-content;">
+      <thead>
+        <tr>
+          ${hasSection ? '<th style="background:var(--surface-2); color:var(--text-muted); font-size:0.7rem;">Section</th>' : ''}
+          ${headers.map(h => `
+            <th style="white-space:nowrap; cursor:pointer;"
+                onclick="_ovSortBy('${h.replace(/'/g,"\\'")}')">
+              ${escapeHtml(h)}
+              <span class="ov-sort-btn">${_ovSort.col===h ? (_ovSort.dir==='asc'?'↑':'↓') : '⇅'}</span>
+            </th>`).join('')}
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.map((row, ri) => {
+          const isTail = hasSection && String(row._section||'').startsWith('tail');
+          return `<tr style="${isTail ? 'border-top:2px solid var(--accent-dim);' : ''}">
+            ${hasSection ? `<td style="font-family:var(--font-mono); font-size:0.7rem; color:${isTail?'var(--accent-2)':'var(--text-muted)'};">${escapeHtml(String(row._section||''))}</td>` : ''}
+            ${headers.map(h => `<td title="${escapeHtml(String(row[h]??''))}">${escapeHtml(String(row[h] ?? ''))}</td>`).join('')}
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+// ── Sort ─────────────────────────────────────────────────────────────────────
+function _ovSortBy(col) {
+  if (_ovSort.col === col) {
+    _ovSort.dir = _ovSort.dir === 'asc' ? 'desc' : 'asc';
+  } else {
+    _ovSort = { col, dir: 'asc' };
+  }
+  // Sort the slice
+  const d = globalData;
+  if (!d) return;
+  const slices = d.dataset_slices || {};
+  const key    = _ovViewMode === 'tail' ? 'tail' : 'head';
+  const arr    = slices[key]?.[String(_ovViewPct)] || slices[key]?.['100'] || [];
+  arr.sort((a, b) => {
+    const av = a[col], bv = b[col];
+    if (av == null && bv == null) return 0;
+    if (av == null) return 1;
+    if (bv == null) return -1;
+    const cmp = typeof av === 'number' && typeof bv === 'number'
+      ? av - bv
+      : String(av).localeCompare(String(bv));
+    return _ovSort.dir === 'asc' ? cmp : -cmp;
+  });
+  _ovRenderTable();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+//  DATA QUALITY
+// ═══════════════════════════════════════════════════════════════════════════════
 
 function renderQuality(data) {
   const container = document.getElementById('quality-content');
@@ -205,12 +902,11 @@ function renderQuality(data) {
   const acc    = d.eda_accuracy      || {};
   const before = ma.before          || [];
 
-  // ── EDA Accuracy dimensions ──
-  const edaAcc     = acc.eda_accuracy;
-  const grade      = acc.grade    || '—';
-  const mlReady    = acc.ml_ready;
-  const issues     = acc.issues      || [];
-  const suggestions= acc.suggestions || [];
+  const edaAcc      = acc.eda_accuracy;
+  const grade       = acc.grade    || '—';
+  const mlReady     = acc.ml_ready;
+  const issues      = acc.issues      || [];
+  const suggestions = acc.suggestions || [];
   const dims = [
     { key: 'completeness', label: 'Completeness', weight: '25%', icon: '📋' },
     { key: 'validity',     label: 'Validity',     weight: '20%', icon: '✅' },
@@ -219,16 +915,12 @@ function renderQuality(data) {
     { key: 'integrity',    label: 'Integrity',    weight: '15%', icon: '🛡' },
   ];
 
-  const accColor = edaAcc == null ? 'var(--text-muted)'
-    : edaAcc >= 90 ? '#10b981'
-    : edaAcc >= 75 ? '#3b82f6'
-    : edaAcc >= 60 ? '#f59e0b'
-    : '#ef4444';
+  const accColor = _qColor(edaAcc);
 
   const dimRows = dims.map(dim => {
     const val = acc[dim.key];
     const pct = val != null ? val : 0;
-    const color = pct >= 90 ? '#10b981' : pct >= 75 ? '#3b82f6' : pct >= 60 ? '#f59e0b' : '#ef4444';
+    const color = _qColor(val);
     return `
       <div style="display:flex; align-items:center; gap:0.75rem; padding:0.5rem 0;
                   border-bottom:1px solid var(--border,rgba(255,255,255,0.06));">
@@ -270,19 +962,13 @@ function renderQuality(data) {
     </tr>`).join('');
 
   container.innerHTML = `
-
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1.5rem;">
-
-      <!-- EDA Accuracy Card -->
       <div class="stat-card" style="padding:1.25rem; grid-row:span 2;">
         <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.75rem;">
-          <span style="font-size:0.82rem; font-weight:600; color:var(--text-secondary); letter-spacing:0.04em;">
-            EDA ACCURACY
-          </span>
+          <span style="font-size:0.82rem; font-weight:600; color:var(--text-secondary); letter-spacing:0.04em;">EDA ACCURACY</span>
           <span style="font-size:0.72rem; font-weight:600; padding:3px 8px; border-radius:4px;
                        background:${accColor}22; color:${accColor};">Grade ${grade}</span>
         </div>
-
         <div style="font-size:2.8rem; font-weight:800; color:${accColor}; line-height:1; margin-bottom:0.4rem;">
           ${edaAcc != null ? edaAcc + '%' : '—'}
         </div>
@@ -292,53 +978,22 @@ function renderQuality(data) {
         <div style="font-size:0.72rem; color:${mlReady ? '#10b981' : '#ef4444'}; font-weight:600; margin-bottom:1rem;">
           ${mlReady ? '✓ ML / DL / AI Ready' : '✗ Needs data cleaning before ML'}
         </div>
-
-        <!-- 5 dimension bars -->
         <div style="margin-bottom:1rem;">${dimRows}</div>
-
-        <!-- Issues -->
         <div style="margin-bottom:0.75rem;">
           <div style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-bottom:0.35rem; letter-spacing:0.04em;">ISSUES DETECTED</div>
           <ul style="margin:0; padding-left:1rem; list-style:disc;">${issuesList}</ul>
         </div>
-
-        ${suggestions.length ? `
-        <div>
+        ${suggestions.length ? `<div>
           <div style="font-size:0.75rem; font-weight:600; color:var(--text-muted); margin-bottom:0.35rem; letter-spacing:0.04em;">SUGGESTIONS</div>
           <ul style="margin:0; padding-left:1rem; list-style:none;">${suggList}</ul>
         </div>` : ''}
       </div>
-
-      <!-- Quality Stats -->
-      <div class="stat-card">
-        <div class="stat-icon">⭐</div>
-        <div class="stat-value">${dq.quality_score ?? '—'}</div>
-        <div class="stat-label">Quality Score</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔁</div>
-        <div class="stat-value">${(dq.duplicates ?? '—').toLocaleString?.() ?? dq.duplicates}</div>
-        <div class="stat-label">Duplicates</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">📉</div>
-        <div class="stat-value">${Object.keys(dq.outliers || {}).length}</div>
-        <div class="stat-label">Cols with Outliers</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">⚠️</div>
-        <div class="stat-value">${acc.missing_pct != null ? acc.missing_pct + '%' : '—'}</div>
-        <div class="stat-label">Missing %</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon">🔄</div>
-        <div class="stat-value">${acc.duplicate_pct != null ? acc.duplicate_pct + '%' : '—'}</div>
-        <div class="stat-label">Duplicate %</div>
-      </div>
-
+      <div class="stat-card"><div class="stat-icon">⭐</div><div class="stat-value">${dq.quality_score ?? '—'}</div><div class="stat-label">Quality Score</div></div>
+      <div class="stat-card"><div class="stat-icon">🔁</div><div class="stat-value">${(dq.duplicates ?? '—').toLocaleString?.() ?? dq.duplicates}</div><div class="stat-label">Duplicates</div></div>
+      <div class="stat-card"><div class="stat-icon">📉</div><div class="stat-value">${Object.keys(dq.outliers || {}).length}</div><div class="stat-label">Cols with Outliers</div></div>
+      <div class="stat-card"><div class="stat-icon">⚠️</div><div class="stat-value">${acc.missing_pct != null ? acc.missing_pct + '%' : '—'}</div><div class="stat-label">Missing %</div></div>
+      <div class="stat-card"><div class="stat-icon">🔄</div><div class="stat-value">${acc.duplicate_pct != null ? acc.duplicate_pct + '%' : '—'}</div><div class="stat-label">Duplicate %</div></div>
     </div>
-
-    <!-- Missing values table -->
     <div class="section-toolbar" style="margin-top:0.5rem;">
       <input type="text" class="search-input" placeholder="Search columns…"
              oninput="filterTable('quality-table', this.value)">
@@ -354,392 +1009,6 @@ function renderQuality(data) {
 }
 
 // ─── Structure ────────────────────────────────────────────────────────────────
-// FIX 3: Build from overview + statistics
-
-// ─── EDA Accuracy ─────────────────────────────────────────────────────────────
-
-function renderEDAAccuracy(data) {
-  const container = document.getElementById('eda-accuracy-content');
-  if (!container) return;
-  const noData = requireData('eda-accuracy');
-  if (noData) { container.innerHTML = noData; return; }
-
-  const d   = data || globalData;
-  const acc = d.eda_accuracy || {};
-  const dq  = d.data_quality || {};
-  const ov  = d.overview     || {};
-
-  const edaAcc      = acc.eda_accuracy;
-  const grade       = acc.grade        || '—';
-  const mlReady     = acc.ml_ready;
-  const issues      = acc.issues       || [];
-  const suggestions = acc.suggestions  || [];
-
-  const fileName = d._performance_metrics?.file_name || 'dataset';
-  const rows     = ov.rows    || '—';
-  const cols     = ov.columns || '—';
-
-  // ── hero colour ──
-  function scoreColor(v) {
-    if (v == null || isNaN(v)) return 'var(--text-muted)';
-    const n = Number(v);
-    return n >= 90 ? '#10b981' : n >= 75 ? '#3b82f6' : n >= 60 ? '#f59e0b' : '#ef4444';
-  }
-  const accColor = scoreColor(edaAcc);
-
-  // ── Block bar — FIX: accepts explicit color ──
-  function blockBar(pct, total = 20, color) {
-    if (pct == null) return '<span style="color:var(--text-muted);">—</span>';
-    const c       = color || scoreColor(pct);
-    const filled  = Math.round((pct / 100) * total);
-    const empty   = total - filled;
-    return `<span style="font-family:monospace; font-size:0.85rem; letter-spacing:1px; color:${c};">${'█'.repeat(filled)}<span style="opacity:0.25;">${'░'.repeat(empty)}</span></span>`;
-  }
-
-  // ── Five dimensions ──
-  const dims = [
-    { key: 'completeness', label: 'Completeness', weight: 0.25, icon: '📋',
-      desc: 'How many cells have values — measures missing data coverage' },
-    { key: 'validity',     label: 'Validity',     weight: 0.20, icon: '✅',
-      desc: 'Data type correctness, range checks, format validation' },
-    { key: 'consistency',  label: 'Consistency',  weight: 0.20, icon: '🔗',
-      desc: 'Cross-field rules, categorical standardisation, constant cols' },
-    { key: 'uniqueness',   label: 'Uniqueness',   weight: 0.20, icon: '🔑',
-      desc: 'Duplicate row detection — unique records percentage' },
-    { key: 'integrity',    label: 'Integrity',    weight: 0.15, icon: '🛡',
-      desc: 'Schema health, mixed-type columns, severely null columns' },
-  ];
-
-  const dimCards = dims.map(dim => {
-    const val   = acc[dim.key];
-    const pct   = val != null ? val : 0;
-    const color = scoreColor(val);          // FIX: use dim-specific color
-    const wPct  = Math.round(dim.weight * 100);
-    return `
-      <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                  border:1px solid var(--border,rgba(255,255,255,0.07));
-                  border-radius:10px; padding:1rem;">
-        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.6rem;">
-          <div style="display:flex; align-items:center; gap:0.5rem;">
-            <span style="font-size:1rem;">${dim.icon}</span>
-            <span style="font-size:0.83rem; font-weight:600; color:var(--text-secondary);">${dim.label}</span>
-            <span style="font-size:0.68rem; color:var(--text-muted); background:var(--surface-2,rgba(255,255,255,0.06));
-                         padding:1px 5px; border-radius:3px;">weight ${wPct}%</span>
-          </div>
-          <span style="font-size:1.15rem; font-weight:800; color:${color};">${val != null ? val + '%' : '—'}</span>
-        </div>
-        <div style="margin-bottom:0.5rem;">
-          ${blockBar(pct, 20, color)}
-          <span style="font-size:0.75rem; color:${color}; margin-left:0.4rem; font-weight:600;">${pct}%</span>
-        </div>
-        <div style="height:4px; border-radius:2px; background:var(--surface-2,rgba(255,255,255,0.08)); overflow:hidden;">
-          <div style="height:100%; width:${pct}%; background:${color}; border-radius:2px;
-                      transition:width 0.7s ease;"></div>
-        </div>
-        <p style="font-size:0.72rem; color:var(--text-muted); margin:0.5rem 0 0;">${dim.desc}</p>
-      </div>`;
-  }).join('');
-
-  // ── Issues ──
-  const issueRows = issues.length
-    ? issues.map(i => `
-        <div style="display:flex; gap:0.5rem; padding:0.45rem 0;
-                    border-bottom:1px solid var(--border,rgba(255,255,255,0.05));">
-          <span style="color:#f59e0b; font-size:0.8rem; flex-shrink:0;">⚠</span>
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(i)}</span>
-        </div>`).join('')
-    : `<div style="font-size:0.8rem; color:#10b981; padding:0.4rem 0;">✓ No issues detected — dataset is clean</div>`;
-
-  // ── Suggestions ──
-  const suggRows = suggestions.length
-    ? suggestions.map((s, idx) => `
-        <div style="display:flex; gap:0.75rem; padding:0.5rem 0.75rem;
-                    background:var(--surface-1,rgba(255,255,255,0.03));
-                    border-left:3px solid #3b82f6; border-radius:0 6px 6px 0;
-                    margin-bottom:0.4rem;">
-          <span style="font-size:0.75rem; font-weight:700; color:#3b82f6; min-width:18px;">${idx + 1}.</span>
-          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(s)}</span>
-        </div>`).join('')
-    : `<div style="font-size:0.8rem; color:#10b981;">✓ No further action needed</div>`;
-
-  // ── Phase timeline ──
-  const missingPct   = acc.missing_pct   ?? 0;
-  const duplicatePct = acc.duplicate_pct ?? 0;
-  const beforeScore  = edaAcc != null ? Math.max(0, Math.round(edaAcc - missingPct * 0.8 - duplicatePct * 0.5)) : null;
-  const duringScore  = edaAcc != null ? Math.max(0, Math.round((beforeScore + edaAcc) / 2)) : null;
-  const afterScore   = edaAcc;
-  const phaseScores  = [beforeScore, duringScore, afterScore];
-  const phaseLabels  = [
-    { label: 'Before cleaning',    desc: 'Raw file as uploaded' },
-    { label: 'During processing',  desc: 'Missing values handled, types cast' },
-    { label: 'After EDA complete', desc: 'Final cleaned & analysed state' },
-  ];
-
-  const phaseTimeline = phaseLabels.map((ph, i) => {
-    const score  = phaseScores[i];
-    const pcolor = scoreColor(score);
-    const isLast = i === phaseLabels.length - 1;
-    return `
-      <div style="display:flex; gap:1rem; align-items:flex-start;">
-        <div style="display:flex; flex-direction:column; align-items:center; flex-shrink:0;">
-          <div style="width:34px; height:34px; border-radius:50%;
-                      background:${pcolor}22; border:2px solid ${pcolor};
-                      display:flex; align-items:center; justify-content:center;
-                      font-size:0.72rem; font-weight:800; color:${pcolor};">
-            ${score != null ? score + '%' : '—'}
-          </div>
-          ${!isLast ? `<div style="width:2px; height:28px; background:var(--border,rgba(255,255,255,0.08)); margin:4px 0;"></div>` : ''}
-        </div>
-        <div style="padding-top:5px; padding-bottom:${isLast ? '0' : '0.75rem'};">
-          <div style="font-size:0.8rem; font-weight:600; color:var(--text-secondary); margin-bottom:2px;">${ph.label}</div>
-          <div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:4px;">${ph.desc}</div>
-          ${score != null ? `${blockBar(score, 16, pcolor)}<span style="font-size:0.72rem; color:${pcolor}; margin-left:0.3rem;">${score}%</span>` : ''}
-        </div>
-      </div>`;
-  }).join('');
-
-  container.innerHTML = `
-
-    <!-- ── Hero Score ─────────────────────────────────────────── -->
-    <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                border:1px solid var(--border,rgba(255,255,255,0.07));
-                border-radius:14px; padding:1.5rem; margin-bottom:1.25rem;">
-      <div style="display:flex; align-items:flex-start; justify-content:space-between;
-                  flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
-        <div>
-          <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                      letter-spacing:0.07em; margin-bottom:0.35rem;">EDA ACCURACY</div>
-          <div style="display:flex; align-items:baseline; gap:0.75rem;">
-            <span style="font-size:3.5rem; font-weight:800; color:${accColor}; line-height:1;">
-              ${edaAcc != null ? edaAcc + '%' : '—'}
-            </span>
-            <div>
-              <span style="font-size:0.85rem; font-weight:700; padding:4px 10px;
-                           border-radius:6px; background:${accColor}22; color:${accColor};">
-                Grade ${grade}
-              </span>
-              <div style="font-size:0.72rem; margin-top:5px;
-                          color:${mlReady ? '#10b981' : '#ef4444'}; font-weight:600;">
-                ${mlReady ? '✓ ML / DL / AI Ready' : '✗ Clean data before modelling'}
-              </div>
-            </div>
-          </div>
-        </div>
-        <div style="font-size:0.78rem; color:var(--text-muted); text-align:right; line-height:1.7;">
-          <div><strong style="color:var(--text-secondary);">${escapeHtml(fileName)}</strong></div>
-          <div>${typeof rows === 'number' ? rows.toLocaleString() : rows} rows × ${cols} columns</div>
-          <div>Missing: ${acc.missing_pct ?? '—'}%&nbsp;·&nbsp;Duplicates: ${acc.duplicate_pct ?? '—'}%</div>
-        </div>
-      </div>
-      <div style="margin-bottom:0.4rem;">
-        ${blockBar(edaAcc, 30, accColor)}
-        <span style="font-size:0.9rem; font-weight:700; color:${accColor}; margin-left:0.5rem;">
-          ${edaAcc != null ? edaAcc + '%' : '—'}
-        </span>
-      </div>
-      <div style="height:10px; border-radius:5px;
-                  background:var(--surface-2,rgba(255,255,255,0.08)); overflow:hidden;">
-        <div style="height:100%; width:${edaAcc ?? 0}%; background:${accColor};
-                    border-radius:5px; transition:width 1s ease;"></div>
-      </div>
-      <div style="display:flex; justify-content:space-between; font-size:0.67rem;
-                  color:var(--text-muted); margin-top:3px;">
-        <span>0% — Unusable</span><span>50% — Needs work</span>
-        <span>75% — ML threshold</span><span>100% — Perfect</span>
-      </div>
-    </div>
-
-    <!-- ── Timeline + Quality Report ─────────────────────────── -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:1.25rem;">
-      <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                  border:1px solid var(--border,rgba(255,255,255,0.07));
-                  border-radius:12px; padding:1.25rem;">
-        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                    letter-spacing:0.06em; margin-bottom:1rem;">ACCURACY TIMELINE</div>
-        ${phaseTimeline}
-      </div>
-      <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                  border:1px solid var(--border,rgba(255,255,255,0.07));
-                  border-radius:12px; padding:1.25rem;">
-        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                    letter-spacing:0.06em; margin-bottom:0.75rem;">DATASET QUALITY REPORT</div>
-        <div style="font-family:monospace; font-size:0.78rem; line-height:2.1;
-                    color:var(--text-secondary); background:var(--surface-2,rgba(0,0,0,0.15));
-                    border-radius:8px; padding:1rem;">
-          <div>EDA Accuracy&nbsp;&nbsp;: <strong style="color:${accColor};">${edaAcc != null ? edaAcc + '%' : '—'}</strong></div>
-          <div style="border-top:1px solid var(--border,rgba(255,255,255,0.07)); margin:3px 0;"></div>
-          ${dims.map(dim => {
-            const v = acc[dim.key]; const c = scoreColor(v);
-            return `<div>${dim.label.padEnd(13,' ')}: <strong style="color:${c};">${v != null ? v + '%' : '—'}</strong></div>`;
-          }).join('')}
-          <div style="border-top:1px solid var(--border,rgba(255,255,255,0.07)); margin:3px 0;"></div>
-          <div>Missing&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ${acc.missing_pct ?? '—'}%</div>
-          <div>Duplicates&nbsp;&nbsp;&nbsp;: ${acc.duplicate_pct ?? '—'}%</div>
-          <div>Quality Score: ${dq.quality_score ?? '—'}/100</div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── 5 Dimension Cards ──────────────────────────────────── -->
-    <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                letter-spacing:0.06em; margin-bottom:0.75rem;">5 QUALITY DIMENSIONS</div>
-    <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
-                gap:0.85rem; margin-bottom:1.25rem;">
-      ${dimCards}
-    </div>
-
-    <!-- ── Issues + Suggestions ──────────────────────────────── -->
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:1.5rem;">
-      <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                  border:1px solid var(--border,rgba(255,255,255,0.07));
-                  border-radius:12px; padding:1.25rem;">
-        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                    letter-spacing:0.06em; margin-bottom:0.65rem;">ISSUES DETECTED</div>
-        ${issueRows}
-      </div>
-      <div style="background:var(--surface-1,rgba(255,255,255,0.03));
-                  border:1px solid var(--border,rgba(255,255,255,0.07));
-                  border-radius:12px; padding:1.25rem;">
-        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                    letter-spacing:0.06em; margin-bottom:0.65rem;">RECOMMENDATIONS</div>
-        ${suggRows}
-      </div>
-    </div>
-
-    <!-- ── Coding Workspace ───────────────────────────────────── -->
-    <div id="acc-code-workspace"
-         style="background:var(--surface-1,rgba(255,255,255,0.03));
-                border:1px solid var(--border,rgba(255,255,255,0.07));
-                border-radius:14px; overflow:hidden;">
-
-      <div style="display:flex; align-items:center; justify-content:space-between;
-                  padding:0.85rem 1.25rem;
-                  border-bottom:1px solid var(--border,rgba(255,255,255,0.07));">
-        <div style="display:flex; align-items:center; gap:0.6rem;">
-          <span style="font-size:0.9rem;">💻</span>
-          <span style="font-size:0.82rem; font-weight:600; color:var(--text-secondary);">
-            Coding Workspace
-          </span>
-          <span style="font-size:0.7rem; color:var(--text-muted);
-                       background:var(--surface-2,rgba(255,255,255,0.06));
-                       padding:1px 7px; border-radius:10px;">Python</span>
-        </div>
-        <div style="display:flex; gap:0.5rem;">
-          <button onclick="accCodeClear()"
-                  style="font-size:0.75rem; padding:4px 10px; border-radius:5px;
-                         background:transparent; border:1px solid var(--border,rgba(255,255,255,0.12));
-                         color:var(--text-muted); cursor:pointer;">Clear</button>
-          <button onclick="accCodeRun()"
-                  style="font-size:0.75rem; padding:4px 14px; border-radius:5px;
-                         background:#3b82f6; border:none; color:#fff;
-                         cursor:pointer; font-weight:600;">▶ Run</button>
-        </div>
-      </div>
-
-      <!-- Editor area -->
-      <textarea id="acc-code-editor"
-                spellcheck="false"
-                placeholder="# Write Python code here. pandas (pd) and numpy (np) are available.
-# The EDA result is available as: dataset
-# Example:
-import json
-acc = dataset.get('eda_accuracy', {})
-print('EDA Accuracy:', acc.get('eda_accuracy'), '%')
-print('Grade:', acc.get('grade'))
-print('ML Ready:', acc.get('ml_ready'))"
-                style="width:100%; min-height:160px; padding:1rem 1.25rem;
-                       background:var(--surface-2,rgba(0,0,0,0.2));
-                       color:var(--text-secondary); border:none; outline:none; resize:vertical;
-                       font-family:monospace; font-size:0.82rem; line-height:1.6;
-                       box-sizing:border-box; tab-size:4;"></textarea>
-
-      <!-- Output area -->
-      <div id="acc-code-output"
-           style="min-height:60px; padding:0.85rem 1.25rem;
-                  border-top:1px solid var(--border,rgba(255,255,255,0.07));
-                  background:var(--surface-2,rgba(0,0,0,0.15));">
-        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted);
-                    letter-spacing:0.05em; margin-bottom:0.4rem;">OUTPUT</div>
-        <pre id="acc-code-output-text"
-             style="font-family:monospace; font-size:0.8rem; line-height:1.6;
-                    color:var(--text-secondary); margin:0; white-space:pre-wrap;
-                    word-break:break-word;">Ready — press ▶ Run to execute.</pre>
-      </div>
-
-    </div>
-  `;
-
-  // ── Wire up Tab key in editor ──
-  const editor = document.getElementById('acc-code-editor');
-  if (editor) {
-    editor.addEventListener('keydown', e => {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        const s = editor.selectionStart;
-        editor.value = editor.value.substring(0, s) + '    ' + editor.value.substring(editor.selectionEnd);
-        editor.selectionStart = editor.selectionEnd = s + 4;
-      }
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-        e.preventDefault();
-        accCodeRun();
-      }
-    });
-  }
-}
-
-// ── Coding workspace helpers ─────────────────────────────────────────────────
-
-async function accCodeRun() {
-  const editor  = document.getElementById('acc-code-editor');
-  const outEl   = document.getElementById('acc-code-output-text');
-  if (!editor || !outEl) return;
-
-  const code = editor.value.trim();
-  if (!code) { outEl.textContent = 'No code to run.'; outEl.style.color = 'var(--text-muted)'; return; }
-
-  outEl.textContent = '⟳ Running…';
-  outEl.style.color = 'var(--text-muted)';
-
-  try {
-    const res  = await fetch('/code-run', {
-      method:  'POST',
-      headers: {
-        'Content-Type':  'application/json',
-        'Authorization': 'Bearer ' + (localStorage.getItem('kore_token') || ''),
-      },
-      body: JSON.stringify({
-        code,
-        dataset: window._globalDataForCode || null,
-      }),
-    });
-
-    const data = await res.json();
-
-    if (data.error) {
-      outEl.style.color = '#ef4444';
-      outEl.textContent = (data.output ? data.output + '\n' : '') + '─── Error ───\n' + data.error;
-    } else {
-      outEl.style.color = '#10b981';
-      outEl.textContent = data.output || '(no output)';
-      if (data.result) {
-        outEl.textContent += '\n─── result ───\n' + JSON.stringify(data.result, null, 2);
-      }
-    }
-  } catch (err) {
-    outEl.style.color = '#ef4444';
-    outEl.textContent = 'Network error: ' + err.message;
-  }
-}
-
-function accCodeClear() {
-  const editor = document.getElementById('acc-code-editor');
-  const outEl  = document.getElementById('acc-code-output-text');
-  if (editor) editor.value = '';
-  if (outEl)  { outEl.textContent = 'Ready — press ▶ Run to execute.'; outEl.style.color = 'var(--text-muted)'; }
-}
-
-window.accCodeRun   = accCodeRun;
-window.accCodeClear = accCodeClear;
 
 function renderStructure(data) {
   const container = document.getElementById('structure-content');
@@ -755,8 +1024,7 @@ function renderStructure(data) {
   const numCols  = new Set(ov.numeric_columns     || []);
   const catCols  = new Set(ov.categorical_columns || []);
   const dateCols = new Set(ov.datetime_columns    || []);
-
-  const allCols = [...numCols, ...catCols, ...dateCols];
+  const allCols  = [...numCols, ...catCols, ...dateCols];
 
   const rows = allCols.map(col => {
     let dtype = dateCols.has(col) ? 'datetime' : catCols.has(col) ? 'object' : 'numeric';
@@ -789,8 +1057,7 @@ function renderStructure(data) {
   `;
 }
 
-// ─── View Dataset ─────────────────────────────────────────────────────────────
-// FIX 6: Read from d.dataset_slices correctly
+// ─── View Dataset (legacy section — kept intact) ──────────────────────────────
 
 let _vdMode        = 'head';
 let _vdSlice       = 100;
@@ -820,7 +1087,6 @@ function renderVDTable(data) {
   const slices = d.dataset_slices || {};
   let rows     = [];
 
-  // FIX 6: correct slice keys
   if (_vdMode === 'head')    rows = slices.head?.[String(_vdSlice)] || slices.head?.['100'] || [];
   else if (_vdMode === 'tail')    rows = slices.tail?.[String(_vdSlice)] || slices.tail?.['100'] || [];
   else if (_vdMode === 'missing') rows = slices.missing || [];
@@ -856,7 +1122,6 @@ function renderVDTable(data) {
 }
 
 // ─── Charts ───────────────────────────────────────────────────────────────────
-// FIX 7: Build from d.visualization.histograms + d.visualization.boxplots
 
 let _chartInstances = {};
 
@@ -871,7 +1136,6 @@ function renderCharts(data) {
   const hist = viz.histograms   || {};
   const box  = viz.boxplots     || {};
 
-  // Build a unified chart list
   const charts = [];
   Object.entries(hist).forEach(([col, h]) => {
     charts.push({ type: 'bar', title: `${col} — Histogram`, column: col,
@@ -965,7 +1229,6 @@ function generateColors(count, alpha) {
 }
 
 // ─── Correlation ──────────────────────────────────────────────────────────────
-// FIX 5: Read from d.advanced_visualization.correlation
 
 function renderCorrelation(data) {
   const container = document.getElementById('correlation-content');
@@ -974,7 +1237,6 @@ function renderCorrelation(data) {
   if (noData) { container.innerHTML = noData; return; }
 
   const d    = data || globalData;
-  // FIX 5: correct path
   const corr = d.advanced_visualization?.correlation || d.correlation || {};
   const cols = Object.keys(corr);
 
@@ -1019,7 +1281,6 @@ function renderCorrelation(data) {
 }
 
 // ─── Insights ─────────────────────────────────────────────────────────────────
-// FIX 4: eda_engine returns plain strings, not objects
 
 function renderInsights(data) {
   const container = document.getElementById('insights-content');
@@ -1038,7 +1299,6 @@ function renderInsights(data) {
   container.innerHTML = `
     <div class="insights-list">
       ${insights.map((ins, i) => {
-        // FIX 4: handle both plain strings and {type,message} objects
         const text = typeof ins === 'string' ? ins : (ins.message || ins.text || String(ins));
         const type = typeof ins === 'object' ? (ins.type || 'info') : 'info';
         const icons = { info: 'ℹ️', warning: '⚠️', success: '✅', error: '❌' };
@@ -1055,8 +1315,7 @@ function renderInsights(data) {
   `;
 }
 
-// ─── Missing Values ───────────────────────────────────────────────────────────
-// FIX 8: Read from d.missing_analysis.before[]
+// ─── Missing Values Panel ─────────────────────────────────────────────────────
 
 function renderMissingPanel(data) {
   const container = document.getElementById('missing-panel');
@@ -1109,7 +1368,7 @@ function renderPivot(data) {
     return;
   }
 
-  const rows    = Array.isArray(pivot) ? pivot : Object.entries(pivot).map(([k, v]) => ({ label: k, ...v }));
+  const rows = Array.isArray(pivot) ? pivot : Object.entries(pivot).map(([k, v]) => ({ label: k, ...v }));
   if (!rows.length) { container.innerHTML = '<div class="empty-state"><p>Pivot table is empty.</p></div>'; return; }
 
   const headers = Object.keys(rows[0]);
@@ -1246,15 +1505,213 @@ function renderNLP(data) {
   `;
 }
 
-// ─── Missing value strategy (UI action) ───────────────────────────────────────
+// ─── EDA Accuracy (full section) ──────────────────────────────────────────────
 
+function renderEDAAccuracy(data) {
+  const container = document.getElementById('eda-accuracy-content');
+  if (!container) return;
+  const noData = requireData('eda-accuracy');
+  if (noData) { container.innerHTML = noData; return; }
+
+  const d   = data || globalData;
+  const acc = d.eda_accuracy || {};
+  const dq  = d.data_quality || {};
+  const ov  = d.overview     || {};
+
+  const edaAcc      = acc.eda_accuracy;
+  const grade       = acc.grade        || '—';
+  const mlReady     = acc.ml_ready;
+  const issues      = acc.issues       || [];
+  const suggestions = acc.suggestions  || [];
+
+  const fileName = d._performance_metrics?.file_name || 'dataset';
+  const rows     = ov.rows    || '—';
+  const cols     = ov.columns || '—';
+  const accColor = _qColor(edaAcc);
+
+  function blockBar(pct, total = 20, color) {
+    if (pct == null) return '<span style="color:var(--text-muted);">—</span>';
+    const c      = color || _qColor(pct);
+    const filled = Math.round((pct / 100) * total);
+    const empty  = total - filled;
+    return `<span style="font-family:monospace; font-size:0.85rem; letter-spacing:1px; color:${c};">${'█'.repeat(filled)}<span style="opacity:0.25;">${'░'.repeat(empty)}</span></span>`;
+  }
+
+  const dims = [
+    { key: 'completeness', label: 'Completeness', weight: 0.25, icon: '📋', desc: 'How many cells have values — measures missing data coverage' },
+    { key: 'validity',     label: 'Validity',     weight: 0.20, icon: '✅', desc: 'Data type correctness, range checks, format validation' },
+    { key: 'consistency',  label: 'Consistency',  weight: 0.20, icon: '🔗', desc: 'Cross-field rules, categorical standardisation, constant cols' },
+    { key: 'uniqueness',   label: 'Uniqueness',   weight: 0.20, icon: '🔑', desc: 'Duplicate row detection — unique records percentage' },
+    { key: 'integrity',    label: 'Integrity',    weight: 0.15, icon: '🛡', desc: 'Schema health, mixed-type columns, severely null columns' },
+  ];
+
+  const dimCards = dims.map(dim => {
+    const val   = acc[dim.key];
+    const pct   = val != null ? val : 0;
+    const color = _qColor(val);
+    const wPct  = Math.round(dim.weight * 100);
+    return `
+      <div style="background:var(--surface-1,rgba(255,255,255,0.03)); border:1px solid var(--border,rgba(255,255,255,0.07)); border-radius:10px; padding:1rem;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:0.6rem;">
+          <div style="display:flex; align-items:center; gap:0.5rem;">
+            <span style="font-size:1rem;">${dim.icon}</span>
+            <span style="font-size:0.83rem; font-weight:600; color:var(--text-secondary);">${dim.label}</span>
+            <span style="font-size:0.68rem; color:var(--text-muted); background:var(--surface-2,rgba(255,255,255,0.06)); padding:1px 5px; border-radius:3px;">weight ${wPct}%</span>
+          </div>
+          <span style="font-size:1.15rem; font-weight:800; color:${color};">${val != null ? val + '%' : '—'}</span>
+        </div>
+        <div style="margin-bottom:0.5rem;">
+          ${blockBar(pct, 20, color)}
+          <span style="font-size:0.75rem; color:${color}; margin-left:0.4rem; font-weight:600;">${pct}%</span>
+        </div>
+        <div style="height:4px; border-radius:2px; background:var(--surface-2,rgba(255,255,255,0.08)); overflow:hidden;">
+          <div style="height:100%; width:${pct}%; background:${color}; border-radius:2px; transition:width 0.7s ease;"></div>
+        </div>
+        <p style="font-size:0.72rem; color:var(--text-muted); margin:0.5rem 0 0;">${dim.desc}</p>
+      </div>`;
+  }).join('');
+
+  const issueRows = issues.length
+    ? issues.map(i => `<div style="display:flex; gap:0.5rem; padding:0.45rem 0; border-bottom:1px solid var(--border,rgba(255,255,255,0.05));">
+        <span style="color:#f59e0b; font-size:0.8rem; flex-shrink:0;">⚠</span>
+        <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(i)}</span>
+      </div>`).join('')
+    : `<div style="font-size:0.8rem; color:#10b981; padding:0.4rem 0;">✓ No issues detected — dataset is clean</div>`;
+
+  const suggRows = suggestions.length
+    ? suggestions.map((s, idx) => `
+      <div style="display:flex; gap:0.75rem; padding:0.5rem 0.75rem; background:var(--surface-1,rgba(255,255,255,0.03));
+                  border-left:3px solid #3b82f6; border-radius:0 6px 6px 0; margin-bottom:0.4rem;">
+        <span style="font-size:0.75rem; font-weight:700; color:#3b82f6; min-width:18px;">${idx + 1}.</span>
+        <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHtml(s)}</span>
+      </div>`).join('')
+    : `<div style="font-size:0.8rem; color:#10b981;">✓ No further action needed</div>`;
+
+  container.innerHTML = `
+    <div style="background:var(--surface-1,rgba(255,255,255,0.03)); border:1px solid var(--border,rgba(255,255,255,0.07)); border-radius:14px; padding:1.5rem; margin-bottom:1.25rem;">
+      <div style="display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:1rem; margin-bottom:1rem;">
+        <div>
+          <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted); letter-spacing:0.07em; margin-bottom:0.35rem;">EDA ACCURACY</div>
+          <div style="display:flex; align-items:baseline; gap:0.75rem;">
+            <span style="font-size:3.5rem; font-weight:800; color:${accColor}; line-height:1;">${edaAcc != null ? edaAcc + '%' : '—'}</span>
+            <div>
+              <span style="font-size:0.85rem; font-weight:700; padding:4px 10px; border-radius:6px; background:${accColor}22; color:${accColor};">Grade ${grade}</span>
+              <div style="font-size:0.72rem; margin-top:5px; color:${mlReady ? '#10b981' : '#ef4444'}; font-weight:600;">
+                ${mlReady ? '✓ ML / DL / AI Ready' : '✗ Clean data before modelling'}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="font-size:0.78rem; color:var(--text-muted); text-align:right; line-height:1.7;">
+          <div><strong style="color:var(--text-secondary);">${escapeHtml(fileName)}</strong></div>
+          <div>${typeof rows === 'number' ? rows.toLocaleString() : rows} rows × ${cols} columns</div>
+          <div>Missing: ${acc.missing_pct ?? '—'}%&nbsp;·&nbsp;Duplicates: ${acc.duplicate_pct ?? '—'}%</div>
+        </div>
+      </div>
+      <div style="margin-bottom:0.4rem;">${blockBar(edaAcc, 30, accColor)}</div>
+      <div style="height:10px; border-radius:5px; background:var(--surface-2,rgba(255,255,255,0.08)); overflow:hidden;">
+        <div style="height:100%; width:${edaAcc ?? 0}%; background:${accColor}; border-radius:5px; transition:width 1s ease;"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.67rem; color:var(--text-muted); margin-top:3px;">
+        <span>0% — Unusable</span><span>50% — Needs work</span><span>75% — ML threshold</span><span>100% — Perfect</span>
+      </div>
+    </div>
+    <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted); letter-spacing:0.06em; margin-bottom:0.75rem;">5 QUALITY DIMENSIONS</div>
+    <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:0.85rem; margin-bottom:1.25rem;">${dimCards}</div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem; margin-bottom:1.5rem;">
+      <div style="background:var(--surface-1,rgba(255,255,255,0.03)); border:1px solid var(--border,rgba(255,255,255,0.07)); border-radius:12px; padding:1.25rem;">
+        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted); letter-spacing:0.06em; margin-bottom:0.65rem;">ISSUES DETECTED</div>
+        ${issueRows}
+      </div>
+      <div style="background:var(--surface-1,rgba(255,255,255,0.03)); border:1px solid var(--border,rgba(255,255,255,0.07)); border-radius:12px; padding:1.25rem;">
+        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted); letter-spacing:0.06em; margin-bottom:0.65rem;">RECOMMENDATIONS</div>
+        ${suggRows}
+      </div>
+    </div>
+    <div id="acc-code-workspace" style="background:var(--surface-1,rgba(255,255,255,0.03)); border:1px solid var(--border,rgba(255,255,255,0.07)); border-radius:14px; overflow:hidden;">
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:0.85rem 1.25rem; border-bottom:1px solid var(--border,rgba(255,255,255,0.07));">
+        <div style="display:flex; align-items:center; gap:0.6rem;">
+          <span style="font-size:0.9rem;">💻</span>
+          <span style="font-size:0.82rem; font-weight:600; color:var(--text-secondary);">Coding Workspace</span>
+          <span style="font-size:0.7rem; color:var(--text-muted); background:var(--surface-2,rgba(255,255,255,0.06)); padding:1px 7px; border-radius:10px;">Python</span>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+          <button onclick="accCodeClear()" style="font-size:0.75rem; padding:4px 10px; border-radius:5px; background:transparent; border:1px solid var(--border,rgba(255,255,255,0.12)); color:var(--text-muted); cursor:pointer;">Clear</button>
+          <button onclick="accCodeRun()"   style="font-size:0.75rem; padding:4px 14px; border-radius:5px; background:#3b82f6; border:none; color:#fff; cursor:pointer; font-weight:600;">▶ Run</button>
+        </div>
+      </div>
+      <textarea id="acc-code-editor" spellcheck="false"
+        placeholder="# Write Python code here. pandas (pd) and numpy (np) are available.&#10;# The EDA result is available as: dataset&#10;# Example:&#10;import json&#10;acc = dataset.get('eda_accuracy', {})&#10;print('EDA Accuracy:', acc.get('eda_accuracy'), '%')"
+        style="width:100%; min-height:160px; padding:1rem 1.25rem; background:var(--surface-2,rgba(0,0,0,0.2)); color:var(--text-secondary); border:none; outline:none; resize:vertical; font-family:monospace; font-size:0.82rem; line-height:1.6; box-sizing:border-box; tab-size:4;"></textarea>
+      <div id="acc-code-output" style="min-height:60px; padding:0.85rem 1.25rem; border-top:1px solid var(--border,rgba(255,255,255,0.07)); background:var(--surface-2,rgba(0,0,0,0.15));">
+        <div style="font-size:0.7rem; font-weight:600; color:var(--text-muted); letter-spacing:0.05em; margin-bottom:0.4rem;">OUTPUT</div>
+        <pre id="acc-code-output-text" style="font-family:monospace; font-size:0.8rem; line-height:1.6; color:var(--text-secondary); margin:0; white-space:pre-wrap; word-break:break-word;">Ready — press ▶ Run to execute.</pre>
+      </div>
+    </div>
+  `;
+
+  const editor = document.getElementById('acc-code-editor');
+  if (editor) {
+    editor.addEventListener('keydown', e => {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const s = editor.selectionStart;
+        editor.value = editor.value.substring(0, s) + '    ' + editor.value.substring(editor.selectionEnd);
+        editor.selectionStart = editor.selectionEnd = s + 4;
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); accCodeRun(); }
+    });
+  }
+}
+
+// ─── Coding workspace helpers ──────────────────────────────────────────────────
+
+async function accCodeRun() {
+  const editor = document.getElementById('acc-code-editor');
+  const outEl  = document.getElementById('acc-code-output-text');
+  if (!editor || !outEl) return;
+  const code = editor.value.trim();
+  if (!code) { outEl.textContent = 'No code to run.'; outEl.style.color = 'var(--text-muted)'; return; }
+  outEl.textContent = '⟳ Running…';
+  outEl.style.color = 'var(--text-muted)';
+  try {
+    const res  = await fetch('/code-run', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (localStorage.getItem('kore_token') || '') },
+      body: JSON.stringify({ code, dataset: window._globalDataForCode || null }),
+    });
+    const data = await res.json();
+    if (data.error) {
+      outEl.style.color = '#ef4444';
+      outEl.textContent = (data.output ? data.output + '\n' : '') + '─── Error ───\n' + data.error;
+    } else {
+      outEl.style.color = '#10b981';
+      outEl.textContent = data.output || '(no output)';
+      if (data.result) outEl.textContent += '\n─── result ───\n' + JSON.stringify(data.result, null, 2);
+    }
+  } catch (err) {
+    outEl.style.color = '#ef4444';
+    outEl.textContent = 'Network error: ' + err.message;
+  }
+}
+
+function accCodeClear() {
+  const editor = document.getElementById('acc-code-editor');
+  const outEl  = document.getElementById('acc-code-output-text');
+  if (editor) editor.value = '';
+  if (outEl)  { outEl.textContent = 'Ready — press ▶ Run to execute.'; outEl.style.color = 'var(--text-muted)'; }
+}
+
+window.accCodeRun   = accCodeRun;
+window.accCodeClear = accCodeClear;
+
+// ─── Missing value strategy (UI action) ───────────────────────────────────────
 function applyMissingStrategy() {
   const strategy = document.getElementById('missing-strategy')?.value;
   NotificationManager.add(`Missing value strategy "${strategy}" noted`, 'info');
 }
 
-// ─── Search / Filter ─────────────────────────────────────────────────────────
-
+// ─── Search / Filter ──────────────────────────────────────────────────────────
 function filterTable(tableId, query) {
   const table = document.getElementById(tableId);
   if (!table) return;
@@ -1347,7 +1804,7 @@ td,th{border:1px solid #ddd;padding:8px;text-align:left}th{background:#f3f4f6}</
   return { exportTableCSV, exportTableExcel, exportJSON, exportChartsImage, exportFullReport };
 })();
 
-// ─── EDA Simulation ──────────────────────────────────────────────────────────
+// ─── EDA Simulation ───────────────────────────────────────────────────────────
 
 const phases = [
   { label: 'Loading dataset',          duration: 800  },
@@ -1412,23 +1869,23 @@ document.addEventListener('DOMContentLoaded', () => {
       const section = el.dataset.section;
       showSection(section);
       switch (section) {
-        case 'overview':     renderOverview();       break;
-        case 'quality':      renderQuality();        break;
-        case 'structure':    renderStructure();      break;
-        case 'view-data':    initViewDataset();      break;
-        case 'charts':       renderCharts();         break;
-        case 'correlation':  renderCorrelation();    break;
-        case 'insights':     renderInsights();       break;
-        case 'pivot':        renderPivot();          break;
-        case 'value-counts': renderValueCounts();    break;
-        case 'eda-accuracy': renderEDAAccuracy();     break;
-        case 'predict':      populatePredictModel(); break;
-        case 'nlp':          renderNLP();            break;
-        case 'missing':      renderMissingPanel();   break;
-        case 'workspaces':   WorkspaceManager.renderWorkspaces();  break;
-        case 'recycle-bin':  WorkspaceManager.renderRecycleBin();  break;
-        case 'shared-files': ShareManager.renderSentFiles();       break;
-        case 'received-files': ShareManager.renderReceivedFiles(); break;
+        case 'overview':       renderOverview();        break;
+        case 'quality':        renderQuality();         break;
+        case 'structure':      renderStructure();       break;
+        case 'view-data':      initViewDataset();       break;
+        case 'charts':         renderCharts();          break;
+        case 'correlation':    renderCorrelation();     break;
+        case 'insights':       renderInsights();        break;
+        case 'pivot':          renderPivot();           break;
+        case 'value-counts':   renderValueCounts();     break;
+        case 'eda-accuracy':   renderEDAAccuracy();     break;
+        case 'predict':        populatePredictModel();  break;
+        case 'nlp':            renderNLP();             break;
+        case 'missing':        renderMissingPanel();    break;
+        case 'workspaces':     WorkspaceManager.renderWorkspaces();   break;
+        case 'recycle-bin':    WorkspaceManager.renderRecycleBin();   break;
+        case 'shared-files':   ShareManager.renderSentFiles();        break;
+        case 'received-files': ShareManager.renderReceivedFiles();    break;
       }
     });
   });
@@ -1441,9 +1898,6 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ─── Global Exports ───────────────────────────────────────────────────────────
-// FIX 9: Removed window.globalData = globalData (was stale null reference).
-// FIX 10: escapeHtml + timeAgo defined here ONCE and exported to window.
-//         core.js uses window.escapeHtml / window.timeAgo (not local copies).
 
 function escapeHtml(str) {
   return String(str)
@@ -1460,12 +1914,29 @@ function timeAgo(isoString) {
   return `${Math.floor(sec / 86400)}d ago`;
 }
 
-window.escapeHtml           = escapeHtml;
-window.timeAgo              = timeAgo;
-window.ExportManager        = ExportManager;
-window.filterTable          = filterTable;
-window.showSection          = showSection;
-window.renderVCForColumn    = renderVCForColumn;
-window.applyMissingStrategy = applyMissingStrategy;
-window.runDemoSimulation    = runDemoSimulation;
-window.renderEDAAccuracy    = renderEDAAccuracy;
+// Expose overview helpers globally so inline onclick handlers in injected HTML work
+window.escapeHtml            = escapeHtml;
+window.timeAgo               = timeAgo;
+window.ExportManager         = ExportManager;
+window.filterTable           = filterTable;
+window.showSection           = showSection;
+window.renderVCForColumn     = renderVCForColumn;
+window.applyMissingStrategy  = applyMissingStrategy;
+window.runDemoSimulation     = runDemoSimulation;
+window.renderEDAAccuracy     = renderEDAAccuracy;
+window.renderQuality         = renderQuality;
+window.renderStructure       = renderStructure;
+window.renderMissingPanel    = renderMissingPanel;
+window.renderValueCounts     = renderValueCounts;
+
+// Overview drill helpers must be global (used in onclick= in injected HTML)
+window._ovDrill              = _ovDrill;
+window._ovCloseDrill         = _ovCloseDrill;
+window._ovSetMode            = _ovSetMode;
+window._ovSetPct             = _ovSetPct;
+window._ovRenderTable        = _ovRenderTable;
+window._ovSortBy             = _ovSortBy;
+window._ovOpenEditPanel      = _ovOpenEditPanel;
+window._ovCloseEditPanel     = _ovCloseEditPanel;
+window._ovShowEditNotice     = _ovShowEditNotice;
+window.skeletonHtml          = skeletonHtml;

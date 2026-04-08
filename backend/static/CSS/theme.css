@@ -719,3 +719,40 @@ progress::-webkit-progress-value { background: var(--accent);    border-radius: 
   transition-duration: 0.2s;
   transition-timing-function: ease;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Edit Dataset Module — v1.0  (appended — zero changes to existing rules)
+   All selectors are prefixed with .ed- to guarantee zero collision.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Sync scrolling between dual panels */
+.ed-table-wrap::-webkit-scrollbar       { width: 4px; height: 4px; }
+.ed-table-wrap::-webkit-scrollbar-track { background: transparent; }
+.ed-table-wrap::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+/* Animated diff highlight fade-in on changed cells */
+@keyframes edCellFlash {
+  0%   { background-color: rgba(245,158,11,0.45); }
+  100% { background-color: rgba(245,158,11,0.12); }
+}
+.ed-changed { animation: edCellFlash 0.6s ease; }
+
+/* Floating panel backdrop shimmer when open */
+@keyframes edPanelIn {
+  from { opacity: 0; transform: translate(-50%,-48%); }
+  to   { opacity: 1; transform: translate(-50%,-50%); }
+}
+.ed-fp { animation: edPanelIn 0.22s ease; }
+
+/* Version card pulse when active */
+@keyframes edCardPulse {
+  0%,100% { box-shadow: 0 0 0 2px var(--accent-dim); }
+  50%     { box-shadow: 0 0 0 4px var(--accent-dim); }
+}
+.ed-version-card.active { animation: edCardPulse 2.4s ease-in-out infinite; }
+
+/* Deleted row strikethrough fade */
+.ed-row-del td { transition: opacity 0.2s, text-decoration 0.2s; }
+
+/* Section subtitle colour tweak for edit-data */
+#section-edit-data .section-subtitle { color: var(--accent-2); }

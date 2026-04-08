@@ -1,37 +1,18 @@
 /**
- * activity_tracker_ui.js — Kore_data-ex  v8.6
+ * activity_tracker_ui.js — Kore_data-ex  v8.7
  *
- * ROOT CAUSE FIX — Session = Today after logout + re-login
+ * FORMAT UPDATE — All displays aligned to user requirement
  * ─────────────────────────────────────────────────────────
- * Problem: User logs out at 10 AM, re-logs in at 3:15 PM.
- *   Expected: Session resets to 00:00:00, Today = 1h 20m + PM time.
- *   Actual:   Session = Today = time since 08:40 AM (6h 46m).
+ * Current Session → HH:MM:SS (resets to 00:00:00 on every new login)
+ * Today Spend     → HH:MM:SS (all sessions today + live)
+ * Total Spend     → HH:MM:SS (cumulative all-time)
+ * Today Day card  → DD:HH:MM:SS ("Day:hh:mm:ss" as specified)
+ * Sidebar Total   → DD:HH:MM:SS (same unified format)
  *
- * Root cause:
- *   signOut() sends logout via keepalive fetch during page navigation.
- *   keepalive fetch sometimes fails silently. is_active stays 1 in DB.
- *   On re-login, /activity/login calls record_login() which finds the
- *   old is_active=1 session and RESUMES it → _loginAt = 08:40 AM.
- *   Tick: cur_sec = NOW - 08:40 AM. today_comp = 0 (resumed early).
- *   Result: Session = Today = 6h 46m.
- *
- * Fix A — sendBeacon for logout (more reliable than keepalive fetch):
- *   endSession() now uses navigator.sendBeacon('/activity/logout')
- *   which is guaranteed to complete even after the page navigates.
- *   This eliminates the silent failure at the source.
- *
- * Fix B — force_new=true sent by _doLogin():
- *   When the frontend calls /activity/login with force_new=true,
- *   record_login() skips the same-day-resume check (Step 1) and goes
- *   directly to closing any stale sessions before creating a new one.
- *   This is the safety net: even if sendBeacon fails, the next login
- *   will close the stale session with correct duration + logout_count=1,
- *   then start a fresh session from the current moment.
- *
- * Fix C — _todayComp initialised correctly at startSession:
- *   _doLogin() now does an immediate dashboard fetch after creating
- *   the session so _todayComp and _totalComp are set before the tick
- *   first fires. Previously they stayed 0 for up to 30s.
+ * All v8.6 fixes carried forward:
+ * · force_new=true on explicit re-login
+ * · sendBeacon for reliable logout
+ * · Immediate dashboard fetch after _doLogin
  * ─────────────────────────────────────────────────────────
  */
 
@@ -60,23 +41,28 @@ const ActivityTracker = (() => {
     };
   }
 
+  /** HH:MM:SS — Current Session and Today Spend. Hours can exceed 24. */
   function _fmtHMS(sec) {
-    const s  = Math.max(0, Math.floor(sec));
-    const h  = Math.floor(s / 3600);
-    const m  = Math.floor((s % 3600) / 60);
-    const ss = s % 60;
+    const s   = Math.max(0, Math.floor(sec));
+    const h   = Math.floor(s / 3600);
+    const m   = Math.floor((s % 3600) / 60);
+    const ss  = s % 60;
     return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
   }
 
-  // Compact format for sidebar Total: "1d 12h 29m" / "3h 5m" / "45m 12s"
-  function _fmtCompact(sec) {
-    const s = Math.max(0, Math.floor(sec));
-    const d = Math.floor(s / 86400);
-    const h = Math.floor((s % 86400) / 3600);
-    const m = Math.floor((s % 3600) / 60);
-    if (d > 0) return `${d}d ${h}h ${m}m`;
-    if (h > 0) return `${h}h ${m}m`;
-    return `${m}m ${s % 60}s`;
+  /**
+   * DD:HH:MM:SS — Today Day card and sidebar Total.
+   * User requirement: "Day:hh:mm:ss"
+   * Example: 90061s (1d 1h 1m 1s) → "01:01:01:01"
+   *          3723s  (0d 1h 2m 3s) → "00:01:02:03"
+   */
+  function _fmtDHMS(sec) {
+    const s   = Math.max(0, Math.floor(sec));
+    const d   = Math.floor(s / 86400);
+    const h   = Math.floor((s % 86400) / 3600);
+    const m   = Math.floor((s % 3600) / 60);
+    const ss  = s % 60;
+    return `${String(d).padStart(2,'0')}:${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
   }
 
   function _set(id, v) {
@@ -236,29 +222,22 @@ const ActivityTracker = (() => {
         _loginAt = new Date(Date.now() - data.session.active_sec * 1000);
       }
 
-      // Extract the COMPLETED baselines (time that won't grow until the user signs out):
-      //   today_comp  = today.active_sec  − cur_sec  (completed sessions today only)
-      //   total_comp  = lifetime.sec       − cur_sec  (all completed sessions ever)
-      // The tick then adds the GROWING cur_sec on top of each baseline every second.
-      // This ensures Today and Total count up in real-time without double-counting.
+      // Extract completed baselines — the tick adds growing cur_sec on top.
       const curSec  = data.session?.active_sec ?? 0;
-      _todayComp    = Math.max(0, (data.today?.active_sec     ?? 0) - curSec);
-      _totalComp    = Math.max(0, (data.total?.lifetime_sec   ?? 0) - curSec);
+      _todayComp    = Math.max(0, (data.today?.active_sec   ?? 0) - curSec);
+      _totalComp    = Math.max(0, (data.total?.lifetime_sec ?? 0) - curSec);
 
       _updateDisplay(data);
     } catch { /* silent */ }
   }
 
   // ── Local 1s tick ─────────────────────────────────────────────────────────
-  // Every second, adds growing cur_sec to the completed baselines.
+  // Runs every second. Adds growing cur_sec to completed baselines.
   //
-  // Session  = cur_sec only             → resets to 00:00:00 on every new login
-  // Today    = _todayComp + cur_sec     → total online time today
-  // Total    = _totalComp + cur_sec     → cumulative all-time online
-  //
-  // _todayComp and _totalComp are the completed portions set by the server poll.
-  // Adding cur_sec once is never double-counting because the server already
-  // separates completed from live in get_dashboard().
+  // Current Session = cur_sec only          → HH:MM:SS, resets on every new login
+  // Today Spend     = _todayComp + cur_sec  → HH:MM:SS, all sessions today + live
+  // Total Spend     = _totalComp + cur_sec  → HH:MM:SS, all-time cumulative
+  // Today Day       = _totalComp + cur_sec  → DD:HH:MM:SS, same total in day format
 
   function _startLocalTick() {
     clearInterval(_tickInterval);
@@ -271,36 +250,33 @@ const ActivityTracker = (() => {
       // Sidebar
       _set('session-time', _fmtHMS(cur_sec));
       _set('today-time',   _fmtHMS(today_sec));
-      _set('total-time',   _fmtCompact(total_sec));
+      _set('total-time',   _fmtDHMS(total_sec));   // DD:HH:MM:SS
 
       // Stat cards
       _set('act-session-val',    _fmtHMS(cur_sec));
       _set('act-today-val',      _fmtHMS(today_sec));
       _set('act-total-val',      _fmtHMS(total_sec));
-      _set('act-total-days-val', _fmtCompact(total_sec));
+      _set('act-total-days-val', _fmtDHMS(total_sec));  // DD:HH:MM:SS
     }, 1000);
   }
 
   // ── Update all display elements (called by 30s server poll) ─────────────────
-  // The tick owns all 7 counting elements and overrides them every second.
-  // This function sets them once as an immediate sync on poll, then the tick
-  // takes over. Non-counting elements (first/last access, dot) are only here.
 
   function _updateDisplay(data) {
-    const curSec   = data.session?.active_sec  ?? 0;
-    const todaySec = data.today?.active_sec    ?? 0;
-    const totalSec = data.total?.lifetime_sec  ?? 0;
+    const curSec   = data.session?.active_sec ?? 0;
+    const todaySec = data.today?.active_sec   ?? 0;
+    const totalSec = data.total?.lifetime_sec ?? 0;
 
-    // Sidebar
+    // Sidebar — session/today in HH:MM:SS, total in DD:HH:MM:SS
     _set('session-time', _fmtHMS(curSec));
     _set('today-time',   _fmtHMS(todaySec));
-    _set('total-time',   _fmtCompact(totalSec));
+    _set('total-time',   _fmtDHMS(totalSec));
 
     // Stat cards
     _set('act-session-val',    _fmtHMS(curSec));
     _set('act-today-val',      _fmtHMS(todaySec));
     _set('act-total-val',      _fmtHMS(totalSec));
-    _set('act-total-days-val', _fmtCompact(totalSec));
+    _set('act-total-days-val', _fmtDHMS(totalSec));
 
     // First / Last access — not touched by tick
     _set('act-first-access', data.first_access?.display || '—');

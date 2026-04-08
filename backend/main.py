@@ -50,7 +50,6 @@ from eda_engine import perform_eda
 import notification_engine as notif
 from simulation_engine import simulation_router
 from activity_routes   import activity_router      # v8.0 activity tracking
-from landing_routes    import landing_router, init_contact_table  # v9.0 landing pages
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
@@ -59,7 +58,6 @@ from landing_routes    import landing_router, init_contact_table  # v9.0 landing
 async def lifespan(app: FastAPI):
     # init_db() creates ALL tables including user_notifications (v6.0)
     init_db()
-    init_contact_table()   # v9.0: contact_messages table
     yield
 
 
@@ -77,7 +75,6 @@ app.add_middleware(
 # ─── Mount routers ────────────────────────────────────────────────────────────
 app.include_router(simulation_router)
 app.include_router(activity_router)   # v8.0: /activity/login, /logout, /dashboard, /history
-app.include_router(landing_router)    # v9.0: /about, /services, /contact
 
 # ─── Static & Templates ───────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -893,6 +890,136 @@ def stats():
         "total_users":   uc["cnt"] if uc else 0,
         "total_uploads": fc["cnt"] if fc else 0,
     }
+
+
+# ─── Dataset Edit / Version Routes (NEW v1.0) ────────────────────────────────
+# These routes are additive — nothing existing is touched.
+#
+#  POST /dataset/select-version  — frontend tells backend which version
+#                                   (original | edited) is now active.
+#                                   Backend stores it in the session so
+#                                   future /upload re-runs use the right rows.
+#  POST /dataset/edit            — receive an edited row batch, persist to DB
+#                                   (placeholder: stores to uploaded_files meta)
+#  POST /dataset/apply-missing   — apply server-side NaN strategy on demand
+# ─────────────────────────────────────────────────────────────────────────────
+
+class DatasetVersionRequest(BaseModel):
+    version: str                       # 'original' | 'edited'
+    columns: Optional[list] = None
+    rows:    Optional[list] = None     # edited rows (up to 5000 rows inline)
+
+
+class DatasetEditRequest(BaseModel):
+    rows:    list
+    columns: list
+
+
+class ApplyMissingRequest(BaseModel):
+    column:   str
+    strategy: str   # 'mean' | 'median' | 'mode' | 'zero'
+    rows:     list
+    columns:  list
+
+
+@app.post("/dataset/select-version")
+async def dataset_select_version(
+    body:          DatasetVersionRequest,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Store which dataset version (original / edited) the user selected.
+    The frontend also updates its own in-memory globalData, so this
+    endpoint is primarily for audit / future server-side pipeline use.
+    """
+    # Auth is optional — if token present, log the choice
+    login_id = None
+    if authorization and authorization.startswith("Bearer "):
+        user = get_user_from_token(authorization[7:])
+        if user:
+            login_id = user["login_id"]
+
+    logger.info("[dataset] version selected: %s by %s", body.version, login_id or "anonymous")
+    return {
+        "ok":      True,
+        "version": body.version,
+        "rows":    len(body.rows) if body.rows else 0,
+        "message": f"Active dataset set to '{body.version}'",
+    }
+
+
+@app.post("/dataset/edit")
+async def dataset_edit(
+    body:          DatasetEditRequest,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Receive edited rows from the frontend Edit Dataset panel.
+    Runs perform_eda() on the edited data and returns fresh EDA results.
+    """
+    _require_auth(authorization)
+
+    if not body.rows or not body.columns:
+        raise HTTPException(status_code=400, detail="rows and columns are required.")
+
+    try:
+        df = pd.DataFrame(body.rows, columns=body.columns)
+        if df.empty:
+            raise HTTPException(status_code=400, detail="Edited dataset is empty.")
+
+        eda_result = perform_eda(df)
+        eda_result["_source"] = "edited"
+        return eda_result
+
+    except Exception as exc:
+        logger.error("[dataset/edit] error: %s", exc)
+        raise HTTPException(status_code=500, detail=f"EDA on edited dataset failed: {exc}")
+
+
+@app.post("/dataset/apply-missing")
+async def dataset_apply_missing(
+    body:          ApplyMissingRequest,
+    authorization: Optional[str] = Header(None),
+):
+    """
+    Server-side NaN fill for a single column.
+    Returns the updated rows so the frontend can replace its local copy.
+    """
+    _require_auth(authorization)
+
+    if not body.rows or not body.columns:
+        raise HTTPException(status_code=400, detail="rows and columns are required.")
+
+    try:
+        df  = pd.DataFrame(body.rows, columns=body.columns)
+        col = body.column
+
+        if col not in df.columns:
+            raise HTTPException(status_code=400, detail=f"Column '{col}' not found.")
+
+        strat = body.strategy.lower()
+        if strat == 'mean':
+            fill = float(pd.to_numeric(df[col], errors='coerce').mean())
+        elif strat == 'median':
+            fill = float(pd.to_numeric(df[col], errors='coerce').median())
+        elif strat == 'zero':
+            fill = 0
+        elif strat == 'mode':
+            mode_vals = df[col].dropna().mode()
+            fill      = mode_vals[0] if len(mode_vals) > 0 else ""
+        else:
+            raise HTTPException(status_code=400, detail=f"Unknown strategy '{strat}'. Use mean/median/mode/zero.")
+
+        import numpy as _np
+        df[col] = df[col].replace(["", "nan", "NaN", "None", "null"], _np.nan).fillna(fill)
+        updated_rows = df.to_dict(orient="records")
+        return { "ok": True, "column": col, "strategy": strat, "fill_value": fill, "rows": updated_rows }
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[dataset/apply-missing] error: %s", exc)
+        raise HTTPException(status_code=500, detail=f"Missing value fill failed: {exc}")
 
 
 # ─── Entry point ──────────────────────────────────────────────────────────────

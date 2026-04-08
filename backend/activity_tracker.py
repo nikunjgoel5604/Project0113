@@ -1,51 +1,46 @@
-# activity_tracker.py — Kore_data-ex  v8.6
+# activity_tracker.py — Kore_data-ex  v8.7
 # =========================================================
-# ROOT CAUSE FIX — Session = Today after logout + re-login
+# FORMAT UPDATE — All display formats aligned to requirement
 # ─────────────────────────────────────────────────────────
-# Scenario:
-#   User logs out at 10:00 AM (session A: 08:40–10:00 = 1h 20m).
-#   User re-logs in at 3:15 PM.
-#   Expected: Session resets to 00:00:00, Today = 1h 20m + afternoon.
-#   Actual:   Session = Today = time since 08:40 AM (6h 46m).
+# Current Session  → HH:MM:SS  (resets on every new login)
+# Today Spend      → HH:MM:SS  (all completed sessions today + live)
+# Total Spend      → HH:MM:SS  (cumulative all-time)
+# Today Day card   → DD:HH:MM:SS  ("Day:hh:mm:ss" as specified)
+# Sidebar Total    → DD:HH:MM:SS  (same unified format)
 #
-# Root cause:
-#   signOut() → endSession() → fetch('/activity/logout', keepalive=true)
-#   During page navigation the keepalive fetch sometimes fails silently.
-#   Session A stays is_active=1 in DB.
-#   On re-login, frontend calls /activity/login (no saved token).
-#   record_login() Step 1: finds is_active=1 AND DATE(login_at)=today → RESUMES.
-#   Returns 08:40 AM login_at. _loginAt = 08:40 AM.
-#   Tick: cur_sec = NOW - 08:40 AM ≈ 6h 46m. today_comp = 0 (Step 1 returned early,
-#   never fetched today's completed total). Session = Today = 6h 46m.
+# DEFINITIONS (from user requirement):
 #
-# Fix A — record_login() adds force_new parameter:
-#   When frontend explicitly calls /activity/login (no saved token → fresh login),
-#   it passes force_new=true. record_login(force_new=True) skips Step 1 (same-day
-#   resume check) and goes directly to Step 2 (close any stale sessions with their
-#   correct duration + logout_count=1). This guarantees:
-#   · The old session is closed with real duration credited to its own day.
-#   · Today's completed seconds are correctly accumulated.
-#   · A fresh session starts from the current moment.
-#   · Session resets to 00:00:00 on every explicit re-login.
+# Current Session:
+#   Time since the current login only. Resets to 00:00:00 on every
+#   new login. Example: login 9:40 AM → shows time from 9:40 AM.
 #
-# Fix B — /activity/logout uses sendBeacon in frontend:
-#   Replaced keepalive fetch with navigator.sendBeacon for the logout call.
-#   sendBeacon is specifically designed for page-unload data submission and
-#   is guaranteed to complete even after the page navigates away.
-#   This prevents the silent failure that caused the stale session.
+# Today Spend:
+#   Sum of ALL completed sessions today + current live session.
+#   Example: 9:00-9:30 AM (30m) + 9:40 AM onwards (live).
+#   Today Spend = 30m + current session. NOT just one session.
 #
-# Fix C — /activity/login accepts force_new in request body:
-#   ActivityLoginReq adds force_new: bool = False.
-#   _doLogin() sends force_new=true to signal this is a new login (not a resume).
-#   _validateToken() path (page refresh) still uses force_new=false (default).
+# Total Spend:
+#   Cumulative time from first-ever login to now.
+#   Example: user first logged in 31/03/2026, today 03/04/2026,
+#   Total = every minute they were online across all those days.
+#
+# Today Day:
+#   Total Spend expressed as "DD:HH:MM:SS" so the user can see
+#   exactly how many days, hours, minutes, seconds they've spent.
+#   Example: 1 day 2 hours 30 min 15 sec → "01:02:30:15"
+#
+# Last Access:
+#   The most recent logout time (or login time if still active).
+#   After a logout it shows the logout time exactly.
+#   After a re-login the live session updates it continuously.
 # ─────────────────────────────────────────────────────────
-# FIXES carried from v8.5:
-# · _fmt_total_days() compact "Xd Xh Ym" format
-# · get_history() adds live seconds to today's row
+# ALL FIXES FROM v8.6 CARRIED FORWARD UNCHANGED:
+# · force_new=True skips same-day resume on explicit re-login
+# · sendBeacon for reliable logout during navigation
 # · validate_session() rejects cross-day sessions
-# · record_logout() uses session's own date
-# · record_login() same-day filter + stale-session closer
+# · record_logout() credits time to session's own date
 # · logout_count always increments
+# · get_history() adds live seconds to today's row
 # =========================================================
 
 import logging
@@ -59,46 +54,31 @@ logger = logging.getLogger(__name__)
 # ─── Formatters ───────────────────────────────────────────────────────────────
 
 def _fmt_hms(seconds) -> str:
-    """HH:MM:SS — Session, Today, Today Spend column."""
-    s = int(seconds) if seconds else 0
-    if s < 0:
-        s = 0
-    return f"{s // 3600:02d}:{(s % 3600) // 60:02d}:{s % 60:02d}"
-
-
-def _fmt_total_days(seconds) -> str:
     """
-    Compact format for Total (Days) card and Total Spend column.
-    Always shows Xd Xh Xm — fits in a stat card without wrapping.
-      7200   (2h)   → "0d 2h 0m"
-      90000  (25h)  → "1d 1h 0m"
-      432000 (5d)   → "5d 0h 0m"
+    HH:MM:SS — Current Session and Today Spend.
+    Hours can exceed 24 (no day rollover) so a full day of activity
+    shows as 24:00:00, two days as 48:00:00, etc.
     """
-    s = int(seconds) if seconds else 0
-    if s < 0:
-        s = 0
-    d = s // 86400
-    h = (s % 86400) // 3600
+    s = max(0, int(seconds) if seconds else 0)
+    h = s // 3600
     m = (s % 3600) // 60
-    return f"{d}d {h}h {m}m"
+    sec = s % 60
+    return f"{h:02d}:{m:02d}:{sec:02d}"
 
 
-def _fmt_compact(seconds) -> str:
+def _fmt_ddhmmss(seconds) -> str:
     """
-    Compact — for sidebar Total row: "1d 12h 29m" / "3h 5m" / "45m 12s".
-    This is the format shown in Image 1.
+    DD:HH:MM:SS — Today Day card and sidebar Total.
+    As specified: "Day:hh:mm:ss"
+    Example: 90061s (1d 1h 1m 1s) → "01:01:01:01"
+             3723s  (0d 1h 2m 3s) → "00:01:02:03"
     """
-    s = int(seconds) if seconds else 0
-    if s < 0:
-        s = 0
-    d = s // 86400
-    h = (s % 86400) // 3600
-    m = (s % 3600) // 60
-    if d > 0:
-        return f"{d}d {h}h {m}m"
-    if h > 0:
-        return f"{h}h {m}m"
-    return f"{m}m {s % 60}s"
+    s  = max(0, int(seconds) if seconds else 0)
+    d  = s // 86400
+    h  = (s % 86400) // 3600
+    m  = (s % 3600) // 60
+    sec = s % 60
+    return f"{d:02d}:{h:02d}:{m:02d}:{sec:02d}"
 
 
 def _iso(dt) -> Optional[str]:
@@ -416,19 +396,25 @@ def get_dashboard(login_id: str) -> dict:
                     "raw":     _iso(today_first),
                     "display": today_first.strftime("%I:%M %p") if today_first else "—",
                 },
+                # active_sec: total seconds today (completed + live)
+                # active: HH:MM:SS display
                 "active_sec": today_total,
                 "active":     _fmt_hms(today_total),
             },
             "session": {
+                # active_sec: seconds since current login (resets on every new login)
+                # active: HH:MM:SS display
                 "active_sec": cur_sec,
                 "active":     _fmt_hms(cur_sec),
                 "is_active":  is_active,
             },
             "total": {
-                "lifetime_sec":     lifetime_total,
-                "lifetime":         _fmt_hms(lifetime_total),
-                "lifetime_days":    _fmt_total_days(lifetime_total),
-                "lifetime_compact": _fmt_compact(lifetime_total),
+                # lifetime_sec: all-time total seconds
+                # lifetime: HH:MM:SS (Total Spend card)
+                # lifetime_dhms: DD:HH:MM:SS (Today Day card and sidebar)
+                "lifetime_sec":  lifetime_total,
+                "lifetime":      _fmt_hms(lifetime_total),
+                "lifetime_dhms": _fmt_ddhmmss(lifetime_total),
             },
         }
     finally:
@@ -515,7 +501,7 @@ def get_history(login_id: str, limit: int = 30) -> List[dict]:
                 "login_count":      r["login_count"],
                 "logout_count":     r["logout_count"],
                 "total_spend":      _fmt_hms(cum_sec),
-                "total_spend_days": _fmt_total_days(cum_sec),
+                "total_spend_days": _fmt_ddhmmss(cum_sec),   # DD:HH:MM:SS
             })
         return rows
     finally:
