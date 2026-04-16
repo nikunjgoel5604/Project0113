@@ -65,12 +65,22 @@ async def lifespan(app: FastAPI):
         init_contact_table()  # Landing page contact form table
     except Exception as exc:
         logger.warning("[Kore] init_contact_table() failed: %s", exc)
+    logger.info(
+        "[Kore] v9.0 started — routers: simulation, activity, ml, landing, account "
+        "| DEMO_MODE=%s", DEMO_MODE
+    )
     yield
+    logger.info("[Kore] Server shutting down.")
 
 
 # ─── App ──────────────────────────────────────────────────────────────────────
 
-app = FastAPI(title="Kore_data-ex API", version="8.0", lifespan=lifespan)
+app = FastAPI(
+    title       = "Kore_data-ex API",
+    version     = "9.0",
+    description = "End-to-end Data Intelligence & ML Recommendation Platform",
+    lifespan    = lifespan,
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -244,6 +254,41 @@ class PerformanceMonitor:
         if self.start_time is None:
             return 0.0
         return round((time.time() - self.start_time) * 1000, 2)
+
+
+# ─── Health / version ─────────────────────────────────────────────────────────
+# REQUIRED by railway.json healthcheckPath="/health"
+# Railway polls this immediately after pod starts; 404 = deploy fails.
+
+@app.get("/health")
+def health_check():
+    """Railway / Docker healthcheck endpoint. Must respond 200 quickly."""
+    from database import get_connection
+    db_ok = False
+    try:
+        conn = get_connection()
+        conn.close()
+        db_ok = True
+    except Exception:
+        pass
+    return {
+        "status":  "ok" if db_ok else "degraded",
+        "db":      "connected" if db_ok else "unavailable",
+        "version": "9.0",
+        "service": "kore-data-ex",
+    }
+
+
+@app.get("/version")
+def version_info():
+    """Returns app version — useful for deployment inspection."""
+    import sys, platform
+    return {
+        "app":     "Kore_data-ex",
+        "version": "9.0",
+        "python":  sys.version,
+        "platform": platform.system(),
+    }
 
 
 # ─── Page routes ──────────────────────────────────────────────────────────────
@@ -1037,6 +1082,8 @@ if __name__ == "__main__":
     import uvicorn
     uvicorn.run(
         "main:app",
-        host = "0.0.0.0",
-        port = int(os.environ.get("PORT", 8000)),
+        host      = "0.0.0.0",
+        port      = int(os.environ.get("PORT", 8000)),
+        reload    = False,          # Always False in production
+        log_level = "info",
     )

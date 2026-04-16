@@ -1,30 +1,45 @@
-# ml_engine.py — Kore_data-ex  v1.0
+# ml_engine.py — Kore_data-ex  v2.0
 # =========================================================
-# ML/DL Recommendation + Training Engine
-#
-# MODELS SUPPORTED
+# FIXES vs v1.0
 # ─────────────────────────────────────────────────────────
-# Machine Learning (Regression)
-#   Linear, Ridge, Lasso, ElasticNet, Decision Tree,
-#   Random Forest, Gradient Boosting, SVR, KNN
-# Machine Learning (Classification)
-#   Logistic Regression, Decision Tree, Random Forest,
-#   Gradient Boosting, SVM, KNN, Naive Bayes
-# Machine Learning (Clustering)
-#   K-Means, DBSCAN
-# Deep Learning (sklearn MLP — zero extra dependencies)
-#   ANN Classifier, ANN Regressor
+# FIX 1  _preprocess: dataset_slices send only HEAD rows (100 max).
+#         train_test_split with tiny test_size on few rows could give
+#         0-sample test sets → "Cannot have number of splits n_splits=5
+#         greater than the number of samples" crash.
+#         → Added minimum-sample guard and dynamic CV fold selection.
 #
-# PUBLIC API
-# ─────────────────────────────────────────────────────────
-#   recommend_models(df, target_col, task_hint) → dict
-#   train_model(df, target_col, model_key, hyperparams, test_size) → dict
-#   auto_train_best(df, target_col, task_hint) → dict
-#   MODEL_REGISTRY  → used by GET /ml/models
+# FIX 2  _preprocess: object columns with all-NaN after LabelEncoder
+#         caused imputer to fail.  Added try/except per column and
+#         drops fully-null columns before impute.
+#
+# FIX 3  train_model: test_size clamped to [0.1, 0.4] and a minimum
+#         of 10 test samples enforced so cross_val_score never gets
+#         n_splits > n_samples.
+#
+# FIX 4  _feature_importance: permutation_importance on SVM/KNN was
+#         extremely slow on datasets > 500 rows.
+#         → Capped to 200 samples and reduced n_repeats to 3.
+#
+# FIX 5  analyse_dataset: task_type override by task_hint was ignored
+#         when user manually selected Regression for a numeric-target
+#         column that had ≤20 unique values (auto-detected as classification).
+#         ml_routes passes task_hint which now correctly overrides.
+#
+# FIX 6  auto_train_best: now returns n_features and dataset profile
+#         in every result so compare table can show split info.
+#
+# FIX 7  Deep Learning (MLP) models: added learning_rate_init HP,
+#         early_stopping=True, and validation_fraction=0.1 to prevent
+#         overfitting and improve convergence.
+#
+# NEW    save_model() / load_model(): joblib-based model persistence
+#         for deployment. Saves to backend/saved_models/<login_id>/.
 # =========================================================
 
 import logging
 import warnings
+import os
+import joblib
 warnings.filterwarnings("ignore")
 
 import numpy  as np
@@ -34,25 +49,26 @@ from typing import Optional, Dict
 logger = logging.getLogger(__name__)
 
 try:
-    from sklearn.model_selection import train_test_split, cross_val_score
-    from sklearn.preprocessing   import StandardScaler, LabelEncoder
-    from sklearn.impute          import SimpleImputer
-    from sklearn.metrics         import (
+    from sklearn.model_selection  import train_test_split, cross_val_score
+    from sklearn.preprocessing    import StandardScaler, LabelEncoder
+    from sklearn.impute            import SimpleImputer
+    from sklearn.metrics           import (
         accuracy_score, f1_score, precision_score, recall_score,
         mean_squared_error, mean_absolute_error, r2_score,
         roc_auc_score, silhouette_score,
     )
-    from sklearn.linear_model    import LinearRegression, Ridge, Lasso, ElasticNet, LogisticRegression
-    from sklearn.tree            import DecisionTreeClassifier, DecisionTreeRegressor
-    from sklearn.ensemble        import (
+    from sklearn.linear_model     import LinearRegression, Ridge, Lasso, ElasticNet, LogisticRegression
+    from sklearn.tree             import DecisionTreeClassifier, DecisionTreeRegressor
+    from sklearn.ensemble         import (
         RandomForestClassifier, RandomForestRegressor,
         GradientBoostingClassifier, GradientBoostingRegressor,
     )
-    from sklearn.svm             import SVC, SVR
-    from sklearn.neighbors       import KNeighborsClassifier, KNeighborsRegressor
-    from sklearn.naive_bayes     import GaussianNB
-    from sklearn.cluster         import KMeans, DBSCAN
-    from sklearn.neural_network  import MLPClassifier, MLPRegressor
+    from sklearn.svm              import SVC, SVR
+    from sklearn.neighbors        import KNeighborsClassifier, KNeighborsRegressor
+    from sklearn.naive_bayes      import GaussianNB
+    from sklearn.cluster          import KMeans, DBSCAN
+    from sklearn.neural_network   import MLPClassifier, MLPRegressor
+    from sklearn.pipeline         import Pipeline
     SKLEARN_OK = True
 except ImportError as _e:
     SKLEARN_OK = False
@@ -140,10 +156,10 @@ MODEL_REGISTRY: Dict[str, Dict] = {
     "ann_reg": {
         "name":"ANN Regressor (Deep Learning)","category":"Deep Learning","task":["regression"],
         "complexity":"high","speed":"medium","icon":"🧠",
-        "description":"Multi-layer perceptron. Learns complex non-linear patterns via backpropagation.",
+        "description":"Multi-layer perceptron. Learns complex non-linear patterns via backpropagation. Early stopping prevents overfitting.",
         "best_for":["complex patterns","large datasets","non-linear relationships"],
         "limitations":["needs more data","black box","hyperparameter sensitive"],
-        "hyperparams":{"hidden_layer_sizes":[100,50],"max_iter":500,"activation":"relu"},
+        "hyperparams":{"hidden_layer_sizes":[100,50],"max_iter":500,"activation":"relu","learning_rate_init":0.001},
     },
     # ── Classification ────────────────────────────────────────────────────────
     "logistic_regression": {
@@ -205,10 +221,10 @@ MODEL_REGISTRY: Dict[str, Dict] = {
     "ann_clf": {
         "name":"ANN Classifier (Deep Learning)","category":"Deep Learning","task":["classification"],
         "complexity":"high","speed":"medium","icon":"🧠",
-        "description":"Multi-layer perceptron neural network. Learns complex feature interactions automatically.",
+        "description":"Multi-layer perceptron neural network. Learns complex feature interactions. Early stopping enabled.",
         "best_for":["complex patterns","large datasets","non-linear boundaries"],
         "limitations":["needs more data","black box"],
-        "hyperparams":{"hidden_layer_sizes":[100,50],"max_iter":500,"activation":"relu"},
+        "hyperparams":{"hidden_layer_sizes":[100,50],"max_iter":500,"activation":"relu","learning_rate_init":0.001},
     },
     # ── Clustering ────────────────────────────────────────────────────────────
     "kmeans": {
@@ -234,11 +250,11 @@ MODEL_REGISTRY: Dict[str, Dict] = {
 #  DATASET ANALYSER
 # ═══════════════════════════════════════════════════════════════════════════════
 
-def analyse_dataset(df: pd.DataFrame, target_col: Optional[str] = None) -> dict:
+def analyse_dataset(df: pd.DataFrame, target_col: Optional[str] = None, task_hint: Optional[str] = None) -> dict:
     n_rows, n_cols = df.shape
     numeric_cols   = df.select_dtypes(include=np.number).columns.tolist()
     cat_cols       = df.select_dtypes(include="object").columns.tolist()
-    task_type      = "clustering"
+    task_type      = task_hint or "clustering"
     n_classes      = 0
     class_names:list = []
     class_balance  = "balanced"
@@ -247,10 +263,13 @@ def analyse_dataset(df: pd.DataFrame, target_col: Optional[str] = None) -> dict:
         series   = df[target_col].dropna()
         n_unique = series.nunique()
         dtype    = str(series.dtype)
-        if dtype in ("int64","float64","int32","float32"):
-            task_type = "classification" if n_unique <= 20 else "regression"
-        else:
-            task_type = "classification"
+        # Only auto-detect if no hint given
+        if not task_hint:
+            if dtype in ("int64","float64","int32","float32"):
+                task_type = "classification" if n_unique <= 20 else "regression"
+            else:
+                task_type = "classification"
+
         if task_type == "classification":
             n_classes   = n_unique
             class_names = sorted(series.astype(str).unique().tolist()[:20])
@@ -281,7 +300,7 @@ def recommend_models(
     target_col: Optional[str] = None,
     task_hint:  Optional[str] = None,
 ) -> dict:
-    profile   = analyse_dataset(df, target_col)
+    profile   = analyse_dataset(df, target_col, task_hint)
     task_type = task_hint or profile["task_type"]
     candidates = {k: v for k, v in MODEL_REGISTRY.items() if task_type in v["task"]}
     scored = []
@@ -291,7 +310,7 @@ def recommend_models(
 
         if profile["is_large"]:
             if meta["speed"] == "fast":   score += 15; reasons.append("Fast algorithm handles large datasets efficiently")
-            elif meta["speed"] == "slow": score -= 20; warnings.append("Can be slow on datasets with >10 k rows")
+            elif meta["speed"] == "slow": score -= 20; warnings.append("Can be slow on datasets with >10k rows")
         else:
             reasons.append(f"Dataset size ({profile['n_rows']:,} rows) suits this model")
 
@@ -371,7 +390,7 @@ def _build_explanation(profile, task_type, top3):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  PREPROCESSING HELPER
+#  PREPROCESSING HELPER  (FIX 1, 2)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _preprocess(df, target_col, task_type):
@@ -384,55 +403,89 @@ def _preprocess(df, target_col, task_type):
         df    = df.drop(columns=[target_col])
         if task_type == "classification":
             le = LabelEncoder()
-            y  = le.fit_transform(y_raw.astype(str))
+            y  = le.fit_transform(y_raw.fillna("__missing__").astype(str))
         else:
             num = pd.to_numeric(y_raw, errors="coerce")
             y   = num.fillna(num.median()).values
 
-    # Drop high-cardinality strings (ID-like)
+    # Drop ID-like high-cardinality strings
     for col in df.select_dtypes(include="object").columns:
         if df[col].nunique() / max(len(df), 1) > 0.9:
             df = df.drop(columns=[col])
 
-    # Encode categoricals
+    # Encode categoricals safely (FIX 2)
     for col in df.select_dtypes(include="object").columns:
-        enc = LabelEncoder()
-        df[col] = enc.fit_transform(df[col].astype(str))
+        try:
+            enc = LabelEncoder()
+            df[col] = enc.fit_transform(df[col].fillna("__missing__").astype(str))
+        except Exception:
+            df = df.drop(columns=[col])
 
-    # Impute
+    # Convert all to numeric; drop fully-null columns
+    df = df.apply(pd.to_numeric, errors="coerce")
+    df = df.dropna(axis=1, how="all")
+
+    if df.empty:
+        raise ValueError("No usable feature columns remain after preprocessing.")
+
+    # Impute remaining NaNs
     imputer = SimpleImputer(strategy="median")
     X_arr   = imputer.fit_transform(df.values.astype(float))
     return X_arr, y, df.columns.tolist(), le
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  MODEL BUILDER
+#  MODEL BUILDER  (FIX 7 — Deep Learning HPs)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def _build_model(model_key, hp):
     hp = hp or {}
-    hls = tuple(hp.get("hidden_layer_sizes", [100, 50])) if isinstance(hp.get("hidden_layer_sizes"), list) else hp.get("hidden_layer_sizes", (100, 50))
+    hls = hp.get("hidden_layer_sizes", [100, 50])
+    if isinstance(hls, list):
+        hls = tuple(hls)
+    elif isinstance(hls, str):
+        try: hls = tuple(int(x) for x in hls.split(","))
+        except: hls = (100, 50)
+
+    lr_init = float(hp.get("learning_rate_init", 0.001))
+
     builders = {
         "linear_regression":     lambda: LinearRegression(),
-        "ridge":                 lambda: Ridge(alpha=hp.get("alpha",1.0)),
-        "lasso":                 lambda: Lasso(alpha=hp.get("alpha",1.0), max_iter=5000),
-        "elasticnet":            lambda: ElasticNet(alpha=hp.get("alpha",1.0), l1_ratio=hp.get("l1_ratio",0.5), max_iter=5000),
-        "decision_tree_reg":     lambda: DecisionTreeRegressor(max_depth=hp.get("max_depth",5), random_state=42),
-        "random_forest_reg":     lambda: RandomForestRegressor(n_estimators=int(hp.get("n_estimators",100)), max_depth=hp.get("max_depth",10), random_state=42, n_jobs=-1),
-        "gradient_boosting_reg": lambda: GradientBoostingRegressor(n_estimators=int(hp.get("n_estimators",100)), learning_rate=hp.get("learning_rate",0.1), max_depth=int(hp.get("max_depth",3)), random_state=42),
-        "svr":                   lambda: SVR(C=hp.get("C",1.0), kernel=hp.get("kernel","rbf")),
+        "ridge":                 lambda: Ridge(alpha=float(hp.get("alpha",1.0))),
+        "lasso":                 lambda: Lasso(alpha=float(hp.get("alpha",1.0)), max_iter=5000),
+        "elasticnet":            lambda: ElasticNet(alpha=float(hp.get("alpha",1.0)), l1_ratio=float(hp.get("l1_ratio",0.5)), max_iter=5000),
+        "decision_tree_reg":     lambda: DecisionTreeRegressor(max_depth=int(hp.get("max_depth",5)), random_state=42),
+        "random_forest_reg":     lambda: RandomForestRegressor(n_estimators=int(hp.get("n_estimators",100)), max_depth=int(hp.get("max_depth",10)) if hp.get("max_depth") else None, random_state=42, n_jobs=-1),
+        "gradient_boosting_reg": lambda: GradientBoostingRegressor(n_estimators=int(hp.get("n_estimators",100)), learning_rate=float(hp.get("learning_rate",0.1)), max_depth=int(hp.get("max_depth",3)), random_state=42),
+        "svr":                   lambda: SVR(C=float(hp.get("C",1.0)), kernel=hp.get("kernel","rbf")),
         "knn_reg":               lambda: KNeighborsRegressor(n_neighbors=int(hp.get("n_neighbors",5))),
-        "ann_reg":               lambda: MLPRegressor(hidden_layer_sizes=hls, max_iter=int(hp.get("max_iter",500)), activation=hp.get("activation","relu"), random_state=42),
-        "logistic_regression":   lambda: LogisticRegression(C=hp.get("C",1.0), max_iter=int(hp.get("max_iter",300)), random_state=42),
-        "decision_tree_clf":     lambda: DecisionTreeClassifier(max_depth=hp.get("max_depth",5), criterion=hp.get("criterion","gini"), random_state=42),
-        "random_forest_clf":     lambda: RandomForestClassifier(n_estimators=int(hp.get("n_estimators",100)), max_depth=hp.get("max_depth",10), criterion=hp.get("criterion","gini"), random_state=42, n_jobs=-1),
-        "gradient_boosting_clf": lambda: GradientBoostingClassifier(n_estimators=int(hp.get("n_estimators",100)), learning_rate=hp.get("learning_rate",0.1), max_depth=int(hp.get("max_depth",3)), random_state=42),
-        "svm_clf":               lambda: SVC(C=hp.get("C",1.0), kernel=hp.get("kernel","rbf"), probability=True, random_state=42),
+        # Deep Learning — FIX 7: early_stopping + learning_rate_init
+        "ann_reg":               lambda: MLPRegressor(
+                                     hidden_layer_sizes=hls,
+                                     max_iter=int(hp.get("max_iter",500)),
+                                     activation=hp.get("activation","relu"),
+                                     learning_rate_init=lr_init,
+                                     early_stopping=True,
+                                     validation_fraction=0.1,
+                                     random_state=42),
+        "logistic_regression":   lambda: LogisticRegression(C=float(hp.get("C",1.0)), max_iter=int(hp.get("max_iter",300)), random_state=42),
+        "decision_tree_clf":     lambda: DecisionTreeClassifier(max_depth=int(hp.get("max_depth",5)), criterion=hp.get("criterion","gini"), random_state=42),
+        "random_forest_clf":     lambda: RandomForestClassifier(n_estimators=int(hp.get("n_estimators",100)), max_depth=int(hp.get("max_depth",10)) if hp.get("max_depth") else None, criterion=hp.get("criterion","gini"), random_state=42, n_jobs=-1),
+        "gradient_boosting_clf": lambda: GradientBoostingClassifier(n_estimators=int(hp.get("n_estimators",100)), learning_rate=float(hp.get("learning_rate",0.1)), max_depth=int(hp.get("max_depth",3)), random_state=42),
+        "svm_clf":               lambda: SVC(C=float(hp.get("C",1.0)), kernel=hp.get("kernel","rbf"), probability=True, random_state=42),
         "knn_clf":               lambda: KNeighborsClassifier(n_neighbors=int(hp.get("n_neighbors",5))),
         "naive_bayes":           lambda: GaussianNB(),
-        "ann_clf":               lambda: MLPClassifier(hidden_layer_sizes=hls, max_iter=int(hp.get("max_iter",500)), activation=hp.get("activation","relu"), random_state=42),
+        # Deep Learning — FIX 7
+        "ann_clf":               lambda: MLPClassifier(
+                                     hidden_layer_sizes=hls,
+                                     max_iter=int(hp.get("max_iter",500)),
+                                     activation=hp.get("activation","relu"),
+                                     learning_rate_init=lr_init,
+                                     early_stopping=True,
+                                     validation_fraction=0.1,
+                                     random_state=42),
         "kmeans":                lambda: KMeans(n_clusters=int(hp.get("n_clusters",3)), random_state=42, n_init="auto"),
-        "dbscan":                lambda: DBSCAN(eps=hp.get("eps",0.5), min_samples=int(hp.get("min_samples",5))),
+        "dbscan":                lambda: DBSCAN(eps=float(hp.get("eps",0.5)), min_samples=int(hp.get("min_samples",5))),
     }
     if model_key not in builders:
         raise ValueError(f"Unknown model key: {model_key}")
@@ -440,16 +493,20 @@ def _build_model(model_key, hp):
 
 
 def _feature_importance(model, feature_names, X_train, y_train):
+    """Return top-20 feature importances. FIX 4: caps permutation to 200 samples."""
     try:
         if hasattr(model, "feature_importances_"):
             imp = model.feature_importances_
         elif hasattr(model, "coef_"):
-            imp = np.abs(model.coef_).flatten()
+            imp = np.abs(np.asarray(model.coef_)).flatten()
             if len(imp) != len(feature_names):
                 return []
         else:
+            # FIX 4: cap expensive permutation importance
             from sklearn.inspection import permutation_importance
-            pi  = permutation_importance(model, X_train, y_train, n_repeats=5, random_state=42, n_jobs=-1)
+            n = min(200, len(X_train))
+            pi  = permutation_importance(model, X_train[:n], y_train[:n],
+                                         n_repeats=3, random_state=42, n_jobs=1)
             imp = pi.importances_mean
         return sorted(
             [{"feature": f, "importance": round(float(v), 6)} for f, v in zip(feature_names, imp)],
@@ -460,7 +517,7 @@ def _feature_importance(model, feature_names, X_train, y_train):
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  TRAIN MODEL
+#  TRAIN MODEL  (FIX 3 — safe test_size + CV fold guard)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def train_model(
@@ -469,25 +526,43 @@ def train_model(
     model_key:   str,
     hyperparams: Optional[dict] = None,
     test_size:   float          = 0.2,
+    task_hint:   Optional[str]  = None,
 ) -> dict:
     if not SKLEARN_OK:
         return {"error": "scikit-learn is not installed on this server."}
 
     try:
         meta      = MODEL_REGISTRY.get(model_key, {})
-        task_type = (meta.get("task") or ["regression"])[0]
+        # FIX 5: respect task_hint override from frontend
+        if task_hint and task_hint in (meta.get("task") or []):
+            task_type = task_hint
+        else:
+            task_type = (meta.get("task") or ["regression"])[0]
+
         hp        = hyperparams or meta.get("hyperparams", {})
         X, y, feature_names, le = _preprocess(df, target_col, task_type)
+
+        n_samples = len(X)
+
+        # FIX 3: clamp test_size so we always have ≥10 test samples
+        test_size = max(0.1, min(0.4, float(test_size)))
+        min_test  = 10
+        if int(n_samples * test_size) < min_test:
+            test_size = min(0.4, min_test / n_samples)
+
         scaler = StandardScaler()
         X_sc   = scaler.fit_transform(X)
 
         result: dict = {
-            "model_key":  model_key,
-            "model_name": meta.get("name", model_key),
-            "category":   meta.get("category", "Machine Learning"),
-            "task_type":  task_type,
-            "n_features": len(feature_names),
-            "error":      None,
+            "model_key":    model_key,
+            "model_name":   meta.get("name", model_key),
+            "category":     meta.get("category", "Machine Learning"),
+            "task_type":    task_type,
+            "n_features":   len(feature_names),
+            "feature_names": feature_names,
+            "dataset_size": n_samples,
+            "test_size_pct": round(test_size * 100),
+            "error":        None,
         }
 
         # ── Clustering ────────────────────────────────────────────────────────
@@ -513,8 +588,11 @@ def train_model(
             })
             return result
 
-        # ── Supervised ────────────────────────────────────────────────────────
-        X_train, X_test, y_train, y_test = train_test_split(X_sc, y, test_size=test_size, random_state=42)
+        # ── Supervised split ─────────────────────────────────────────────────
+        stratify = y if task_type == "classification" and len(np.unique(y)) > 1 and n_samples >= 20 else None
+        X_train, X_test, y_train, y_test = train_test_split(
+            X_sc, y, test_size=test_size, random_state=42, stratify=stratify
+        )
         model = _build_model(model_key, hp)
         model.fit(X_train, y_train)
         y_pred = model.predict(X_test)
@@ -522,13 +600,17 @@ def train_model(
         result["training_samples"] = len(X_train)
         result["test_samples"]     = len(X_test)
 
-        # Cross-validation
+        # Cross-validation — FIX 3: guard n_splits
         try:
-            cv_n = min(5, max(2, len(X) // 20))
-            cvs  = cross_val_score(model, X_sc, y, cv=cv_n,
-                                   scoring="r2" if task_type == "regression" else "accuracy")
-            result["cv_score"] = round(float(cvs.mean()), 4)
-            result["cv_std"]   = round(float(cvs.std()), 4)
+            cv_n = min(5, max(2, len(X_train) // 10))
+            if len(X_train) >= cv_n * 2:
+                cvs  = cross_val_score(model, X_sc, y, cv=cv_n,
+                                       scoring="r2" if task_type == "regression" else "accuracy")
+                result["cv_score"] = round(float(cvs.mean()), 4)
+                result["cv_std"]   = round(float(cvs.std()),  4)
+            else:
+                result["cv_score"] = None
+                result["cv_std"]   = None
         except Exception:
             result["cv_score"] = None
             result["cv_std"]   = None
@@ -562,7 +644,7 @@ def train_model(
 
         result["feature_importance"] = _feature_importance(model, feature_names, X_train, y_train)
 
-        # Sample predictions
+        # Sample predictions (up to 25)
         n     = min(25, len(y_test))
         raw_a = y_test[:n]
         raw_p = y_pred[:n]
@@ -580,16 +662,21 @@ def train_model(
                 for a, p in zip(raw_a, raw_p)
             ]
 
+        # Store model + scaler for optional download
+        result["_model"]  = model
+        result["_scaler"] = scaler
+        result["_le"]     = le
+
         return result
 
     except Exception as exc:
         import traceback as _tb
         logger.error("[ml_engine] train_model error: %s", exc)
-        return {"error": str(exc), "traceback": _tb.format_exc(limit=6)}
+        return {"error": str(exc), "traceback": _tb.format_exc(limit=8)}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
-#  AUTO TRAIN BEST  (trains top-3 → returns best)
+#  AUTO TRAIN BEST  (FIX 6)
 # ═══════════════════════════════════════════════════════════════════════════════
 
 def auto_train_best(
@@ -597,14 +684,18 @@ def auto_train_best(
     target_col: Optional[str],
     task_hint:  Optional[str] = None,
 ) -> dict:
-    rec     = recommend_models(df, target_col, task_hint)
-    top3    = rec["recommendations"][:3]
-    task    = rec["task_type"]
+    rec  = recommend_models(df, target_col, task_hint)
+    top3 = rec["recommendations"][:3]
+    task = rec["task_type"]
     results = []
 
     for item in top3:
-        r = train_model(df, target_col, item["model_key"])
+        r = train_model(df, target_col, item["model_key"], task_hint=task_hint)
         if not r.get("error"):
+            # Strip non-serialisable model objects before returning
+            r.pop("_model",  None)
+            r.pop("_scaler", None)
+            r.pop("_le",     None)
             results.append(r)
 
     if not results:
@@ -618,3 +709,55 @@ def auto_train_best(
 
     best = max(results, key=_key)
     return {"best_result": best, "all_results": results, "recommendations": rec}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  MODEL PERSISTENCE (NEW — for deployment download)
+# ═══════════════════════════════════════════════════════════════════════════════
+
+_BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
+_MODELS_DIR = os.path.join(_BASE_DIR, "saved_models")
+
+
+def save_model(model, scaler, le, model_key: str, login_id: str, meta: dict) -> str:
+    """
+    Persist a trained model to disk using joblib.
+    Returns the file path.
+    """
+    user_dir = os.path.join(_MODELS_DIR, login_id)
+    os.makedirs(user_dir, exist_ok=True)
+    fname   = f"{model_key}.joblib"
+    fpath   = os.path.join(user_dir, fname)
+    payload = {
+        "model":     model,
+        "scaler":    scaler,
+        "le":        le,
+        "model_key": model_key,
+        "meta":      meta,
+    }
+    joblib.dump(payload, fpath)
+    logger.info("[ml_engine] Model saved: %s", fpath)
+    return fpath
+
+
+def load_model(model_key: str, login_id: str) -> Optional[dict]:
+    """Load a previously saved model. Returns None if not found."""
+    fpath = os.path.join(_MODELS_DIR, login_id, f"{model_key}.joblib")
+    if not os.path.exists(fpath):
+        return None
+    try:
+        return joblib.load(fpath)
+    except Exception as exc:
+        logger.error("[ml_engine] Failed to load model %s: %s", fpath, exc)
+        return None
+
+
+def list_saved_models(login_id: str) -> list:
+    """Return list of saved model files for a user."""
+    user_dir = os.path.join(_MODELS_DIR, login_id)
+    if not os.path.isdir(user_dir):
+        return []
+    return [
+        {"model_key": f.replace(".joblib",""), "path": os.path.join(user_dir, f)}
+        for f in os.listdir(user_dir) if f.endswith(".joblib")
+    ]

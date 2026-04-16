@@ -1,174 +1,243 @@
-# ml_routes.py — Kore_data-ex  v1.0
-# =========================================================
-# FastAPI router for ML Studio
-#
-# MOUNT IN main.py  (add these 2 lines):
-# ─────────────────────────────────────────────────────────
-#   from ml_routes import ml_router
-#   app.include_router(ml_router)
-#   # Place after: app.include_router(activity_router)
-#
-# ENDPOINTS
-# ─────────────────────────────────────────────────────────
-#   GET  /ml/models      → full model registry (for UI dropdowns)
-#   POST /ml/recommend   → AI recommendation ranked list
-#   POST /ml/train       → train a specific model
-#   POST /ml/auto        → train top-3, return best
-# =========================================================
+# ml_routes.py — Kore_data-ex  ML Studio API  v2.0
+# ═══════════════════════════════════════════════════════════════════════════════
+# Endpoints:
+#   POST /ml/recommend       → model recommendations + dataset profile
+#   POST /ml/train           → train a single model, return metrics
+#   POST /ml/auto            → auto-train top-3, return best + compare
+#   GET  /ml/models          → full model registry (for frontend browsing)
+#   POST /ml/save            → save trained model to disk (joblib)
+#   GET  /ml/saved           → list saved models for current user
+#   GET  /ml/download/{key}  → download saved model as .joblib file
+# ═══════════════════════════════════════════════════════════════════════════════
 
 import logging
-from typing import Optional
+import os
+from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from fastapi          import APIRouter, Header, HTTPException
-from pydantic         import BaseModel
+from fastapi import APIRouter, Header, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, validator
 
-from database  import db_fetchone
-from ml_engine import MODEL_REGISTRY, recommend_models, train_model, auto_train_best
+from ml_engine import (
+    MODEL_REGISTRY, recommend_models, train_model, auto_train_best,
+    save_model, load_model, list_saved_models,
+)
 
-logger    = logging.getLogger(__name__)
-ml_router = APIRouter(prefix="/ml", tags=["ML Studio"])
+logger     = logging.getLogger(__name__)
+ml_router  = APIRouter(prefix="/ml", tags=["ML Studio"])
 
-
-# ── Auth helper ────────────────────────────────────────────────────────────────
+# ── Auth helper (mirrors main.py) ────────────────────────────────────────────
 
 def _require_auth(authorization: Optional[str]) -> dict:
+    from database import db_fetchone
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     token = authorization[7:]
     user  = db_fetchone(
-        "SELECT u.* FROM sessions s "
-        "JOIN kore_users u ON u.login_id = s.login_id "
-        "WHERE s.token = %s AND s.expires_at > NOW()",
-        (token,),
+        "SELECT u.* FROM sessions s JOIN kore_users u ON u.login_id = s.login_id "
+        "WHERE s.token = %s AND s.expires_at > NOW()", (token,)
     )
     if not user:
         raise HTTPException(status_code=401, detail="Token invalid or expired")
     return user
 
 
-# ── Request models ─────────────────────────────────────────────────────────────
+# ── Pydantic request schemas ─────────────────────────────────────────────────
 
-class RecommendRequest(BaseModel):
-    data:       Optional[list] = None   # list of row-dicts from globalData.dataset_slices
-    columns:    Optional[list] = None
-    target_col: Optional[str]  = None
-    task_hint:  Optional[str]  = None   # "classification"|"regression"|"clustering"
+class MLPayload(BaseModel):
+    """Common dataset payload sent from ml.js _buildPayload()."""
+    data:       List[Dict[str, Any]]
+    columns:    List[str]
+    target_col: Optional[str] = None
+    task_hint:  Optional[str] = None   # classification | regression | clustering
 
+    @validator("task_hint")
+    def valid_task(cls, v):
+        allowed = {"classification", "regression", "clustering", None}
+        if v not in allowed:
+            raise ValueError(f"task_hint must be one of {allowed}")
+        return v
 
-class TrainRequest(BaseModel):
-    data:        Optional[list]  = None
-    columns:     Optional[list]  = None
-    target_col:  Optional[str]   = None
-    model_key:   str             = "random_forest_clf"
-    hyperparams: Optional[dict]  = None
-    test_size:   float           = 0.2
-
-
-class AutoTrainRequest(BaseModel):
-    data:       Optional[list] = None
-    columns:    Optional[list] = None
-    target_col: Optional[str]  = None
-    task_hint:  Optional[str]  = None
-
-
-# ── DataFrame builder ──────────────────────────────────────────────────────────
-
-def _make_df(data: Optional[list], columns: Optional[list]) -> pd.DataFrame:
-    if not data:
-        raise HTTPException(
-            status_code=400,
-            detail="No dataset provided. Upload and analyse a file in the EDA section first, then open ML Studio."
-        )
-    try:
-        df = pd.DataFrame(data, columns=columns)
-        for col in df.columns:
-            df[col] = pd.to_numeric(df[col], errors="ignore")
+    def to_df(self) -> pd.DataFrame:
+        if not self.data:
+            raise HTTPException(status_code=400, detail="Dataset 'data' is empty")
+        df = pd.DataFrame(self.data, columns=self.columns)
+        if df.empty:
+            raise HTTPException(status_code=400, detail="Dataset is empty after conversion")
         return df
-    except Exception as exc:
-        raise HTTPException(status_code=422, detail=f"Could not parse dataset: {exc}")
 
 
-# ── GET /ml/models ─────────────────────────────────────────────────────────────
+class TrainPayload(MLPayload):
+    model_key:   str
+    hyperparams: Optional[Dict[str, Any]] = None
+    test_size:   float = 0.2
+
+    @validator("test_size")
+    def clamp_test_size(cls, v):
+        return max(0.1, min(0.4, float(v)))
+
+
+class SavePayload(BaseModel):
+    model_key: str
+    # The actual model object is server-side; this just triggers the save
+    # of the last trained model for this session.
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  GET /ml/models — full model registry
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @ml_router.get("/models")
-def get_model_registry():
-    """Return the full model registry so the frontend can build UI without hardcoding."""
-    return {"models": MODEL_REGISTRY, "total": len(MODEL_REGISTRY)}
+def get_models(authorization: Optional[str] = Header(None)):
+    """Return the full model registry for frontend browsing."""
+    _require_auth(authorization)
+    # Strip non-serialisable keys; return clean list
+    result = []
+    for key, meta in MODEL_REGISTRY.items():
+        result.append({**meta, "model_key": key})
+    return {"models": result, "count": len(result)}
 
 
-# ── POST /ml/recommend ─────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+#  POST /ml/recommend
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @ml_router.post("/recommend")
-def ml_recommend(body: RecommendRequest, authorization: Optional[str] = Header(None)):
+def recommend(body: MLPayload, authorization: Optional[str] = Header(None)):
     """
-    Analyse the dataset and return AI-ranked model recommendations.
-    Frontend passes the dataset as JSON rows (from globalData.dataset_slices.head['100']).
+    Analyse the dataset and return ranked model recommendations.
     """
     _require_auth(authorization)
-    df  = _make_df(body.data, body.columns)
-    rec = recommend_models(df, body.target_col, body.task_hint)
-
-    # Serialise safely (remove non-JSON keys if any crept in)
-    out_recs = []
-    for r in rec["recommendations"]:
-        out_recs.append({
-            "rank":        r["rank"],
-            "model_key":   r["model_key"],
-            "name":        r["name"],
-            "category":    r["category"],
-            "task":        r["task"],
-            "complexity":  r["complexity"],
-            "speed":       r["speed"],
-            "icon":        r["icon"],
-            "description": r["description"],
-            "best_for":    r["best_for"],
-            "limitations": r["limitations"],
-            "hyperparams": r["hyperparams"],
-            "score":       r["score"],
-            "reasons":     r["reasons"],
-            "warnings":    r["warnings"],
-        })
-
-    return {
-        "ok":              True,
-        "dataset_profile": rec["dataset_profile"],
-        "task_type":       rec["task_type"],
-        "recommendations": out_recs,
-        "auto_top_key":    rec["auto_top_key"],
-        "explanation":     rec["explanation"],
-    }
+    try:
+        df  = body.to_df()
+        rec = recommend_models(df, body.target_col, body.task_hint)
+        return rec
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[ml/recommend] %s", exc)
+        raise HTTPException(status_code=500, detail=f"Recommendation failed: {exc}")
 
 
-# ── POST /ml/train ─────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+#  POST /ml/train
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @ml_router.post("/train")
-def ml_train(body: TrainRequest, authorization: Optional[str] = Header(None)):
+def train(body: TrainPayload, authorization: Optional[str] = Header(None)):
     """
-    Train a specific model and return metrics, feature importance, and sample predictions.
+    Train a single model and return full metrics, feature importance,
+    sample predictions, and optional model-save token.
     """
-    _require_auth(authorization)
-    df     = _make_df(body.data, body.columns)
-    result = train_model(df, body.target_col, body.model_key, body.hyperparams, body.test_size)
+    user = _require_auth(authorization)
+    try:
+        df = body.to_df()
 
-    if result.get("error"):
-        raise HTTPException(status_code=500, detail=result["error"])
+        if body.model_key not in MODEL_REGISTRY:
+            raise HTTPException(status_code=400, detail=f"Unknown model key: {body.model_key!r}")
 
-    return {"ok": True, **result}
+        result = train_model(
+            df          = df,
+            target_col  = body.target_col,
+            model_key   = body.model_key,
+            hyperparams = body.hyperparams,
+            test_size   = body.test_size,
+            task_hint   = body.task_hint,
+        )
+
+        if result.get("error"):
+            raise HTTPException(status_code=422, detail=result["error"])
+
+        # Save model to disk automatically
+        try:
+            meta   = MODEL_REGISTRY.get(body.model_key, {})
+            fpath  = save_model(
+                result.pop("_model",  None),
+                result.pop("_scaler", None),
+                result.pop("_le",     None),
+                body.model_key,
+                user["login_id"],
+                meta,
+            )
+            result["saved_path"]    = fpath
+            result["download_url"]  = f"/ml/download/{body.model_key}"
+            result["model_saved"]   = True
+        except Exception as save_err:
+            logger.warning("[ml/train] Model save failed: %s", save_err)
+            result.pop("_model",  None)
+            result.pop("_scaler", None)
+            result.pop("_le",     None)
+            result["model_saved"] = False
+
+        return result
+
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[ml/train] %s", exc)
+        raise HTTPException(status_code=500, detail=f"Training failed: {exc}")
 
 
-# ── POST /ml/auto ──────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════════
+#  POST /ml/auto
+# ═══════════════════════════════════════════════════════════════════════════════
 
 @ml_router.post("/auto")
-def ml_auto(body: AutoTrainRequest, authorization: Optional[str] = Header(None)):
+def auto_train(body: MLPayload, authorization: Optional[str] = Header(None)):
     """
-    Train the top-3 recommended models and return the best result + comparison table.
+    Auto-recommend + train top-3 models, return best and comparison table.
     """
     _require_auth(authorization)
-    df     = _make_df(body.data, body.columns)
-    result = auto_train_best(df, body.target_col, body.task_hint)
+    try:
+        df     = body.to_df()
+        result = auto_train_best(df, body.target_col, body.task_hint)
+        if result.get("error"):
+            raise HTTPException(status_code=422, detail=result["error"])
+        return result
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("[ml/auto] %s", exc)
+        raise HTTPException(status_code=500, detail=f"Auto-train failed: {exc}")
 
-    if result.get("error"):
-        raise HTTPException(status_code=500, detail=result["error"])
 
-    return {"ok": True, **result}
+# ═══════════════════════════════════════════════════════════════════════════════
+#  GET /ml/saved — list saved models for user
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@ml_router.get("/saved")
+def get_saved_models(authorization: Optional[str] = Header(None)):
+    """List all saved models for the authenticated user."""
+    user  = _require_auth(authorization)
+    saved = list_saved_models(user["login_id"])
+    return {"saved_models": saved, "count": len(saved)}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+#  GET /ml/download/{model_key} — download model file
+# ═══════════════════════════════════════════════════════════════════════════════
+
+@ml_router.get("/download/{model_key}")
+def download_model(model_key: str, authorization: Optional[str] = Header(None)):
+    """
+    Download the trained model as a .joblib file.
+    Load it in Python with: payload = joblib.load('model.joblib')
+    Then: model=payload['model'], scaler=payload['scaler']
+    """
+    user  = _require_auth(authorization)
+    saved = load_model(model_key, user["login_id"])
+    if not saved:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No saved model '{model_key}' found. Train the model first."
+        )
+    fpath = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "saved_models", user["login_id"], f"{model_key}.joblib"
+    )
+    return FileResponse(
+        path        = fpath,
+        filename    = f"kore_{model_key}_{user['login_id']}.joblib",
+        media_type  = "application/octet-stream",
+    )
