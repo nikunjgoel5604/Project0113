@@ -463,10 +463,12 @@ async function logout() {
   if (!confirm('Sign out of Kore?')) return;
   const token = localStorage.getItem('kore_token');
   SessionManager.stop();
+  // Close activity session before clearing tokens
+  try { if (window.ActivityTracker) await window.ActivityTracker.signOut(); } catch {}
   try {
     await fetch('/auth/logout', { method: 'POST', headers: { 'Authorization': 'Bearer ' + token } });
   } catch { /* ignore */ }
-  ['kore_token', 'kore_user_id', 'kore_name', 'kore_email'].forEach(k => localStorage.removeItem(k));
+  ['kore_token', 'kore_user_id', 'kore_name', 'kore_email', 'kore_activity_token'].forEach(k => localStorage.removeItem(k));
   window.location.href = '/';
 }
 
