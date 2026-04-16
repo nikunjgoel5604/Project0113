@@ -54,15 +54,25 @@ const MLStudio = (() => {
   function _buildPayload() {
     const gd = _getGD();
     if (!gd) return null;
-    const slices = gd.dataset_slices || {};
-    // Use the largest available slice — prefer 100% head
-    const rows = slices.head?.['100'] || slices.head?.['75'] || slices.head?.['50'] || [];
+
+    // Prefer full raw rows stored by eda.js, fall back to dataset_slices
+    let rows = gd._raw_rows || [];
+    if (!rows.length) {
+      const slices = gd.dataset_slices || {};
+      rows = slices.head?.['100'] || slices.head?.['75'] || slices.head?.['50'] || [];
+    }
     if (!rows.length) return null;
-    // Strip internal _section keys added by overview drill
+
+    // Strip internal _section / EDA meta keys
+    const skipKeys = new Set(['_section', '_eda_meta']);
     const cleanRows = rows.map(r => {
-      const out = {...r}; delete out._section; return out;
+      const out = {};
+      for (const k of Object.keys(r)) { if (!skipKeys.has(k)) out[k] = r[k]; }
+      return out;
     });
-    return { data: cleanRows, columns: Object.keys(cleanRows[0] || {}) };
+    const columns = Object.keys(cleanRows[0] || {});
+    if (!columns.length) return null;
+    return { data: cleanRows, columns };
   }
 
   function _qColor(v) {
@@ -558,7 +568,14 @@ const MLStudio = (() => {
     try {
       const res  = await fetch('/ml/train', {
         method: 'POST', headers: _hdr(),
-        body: JSON.stringify({...pl, target_col:_targetCol, model_key:_selectedKey, hyperparams:_hp, test_size:testSize}),
+        body: JSON.stringify({
+          ...pl,
+          target_col:  _targetCol,
+          task_hint:   _taskType,        // FIX: pass task type so backend knows regression vs classification
+          model_key:   _selectedKey,
+          hyperparams: _hp,
+          test_size:   testSize,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Training failed');
@@ -706,12 +723,29 @@ const MLStudio = (() => {
           </div>`).join('');
     }
 
+    // Build split info string
+    const splitPct  = data.test_size_pct || 20;
+    const trainPct  = 100 - splitPct;
+    const splitInfo = data.task_type === 'clustering'
+      ? `${data.dataset_size||0} total samples · Unsupervised`
+      : `${data.training_samples||0} train (${trainPct}%) / ${data.test_samples||0} test (${splitPct}%) · ${data.n_features||0} features`;
+
+    const dlBadge = data.category === 'Deep Learning'
+      ? `<span style="font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:4px;background:rgba(139,92,246,.15);color:#a78bfa;margin-left:6px">🧠 Deep Learning</span>`
+      : '';
+
+    const savedBadge = data.model_saved
+      ? `<span style="font-size:.68rem;font-weight:700;padding:2px 8px;border-radius:4px;background:rgba(16,185,129,.1);color:var(--accent-2);margin-left:6px">💾 Saved</span>`
+      : '';
+
     panel.innerHTML = `
-      <div style="background:var(--surface-2);border:1px solid var(--accent);border-radius:10px;padding:.75rem 1rem;margin-bottom:1rem;display:flex;align-items:center;gap:10px">
+      <div style="background:var(--surface-2);border:1px solid var(--accent);border-radius:10px;padding:.75rem 1rem;margin-bottom:1rem;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <span style="font-size:1.2rem">🤖</span>
-        <div>
-          <div style="font-weight:700;font-size:.9rem">${_esc(data.model_name||data.model_key)}</div>
-          <div style="font-size:.72rem;color:var(--text-muted)">${_esc(data.category||'')} · ${data.training_samples||0} training / ${data.test_samples||0} test · ${data.n_features||0} features</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-weight:700;font-size:.9rem;display:flex;align-items:center;flex-wrap:wrap;gap:4px">
+            ${_esc(data.model_name||data.model_key)}${dlBadge}${savedBadge}
+          </div>
+          <div style="font-size:.72rem;color:var(--text-muted);margin-top:2px">${_esc(splitInfo)}</div>
         </div>
       </div>
       <div class="mls-divider">Performance Metrics</div>
@@ -723,6 +757,7 @@ const MLStudio = (() => {
       <div class="mls-action-row" style="margin-top:1rem">
         <button class="mls-btn mls-btn-secondary" onclick="MLStudio._tab('train')">← Back to Config</button>
         <button class="mls-btn mls-btn-secondary" onclick="MLStudio.exportResults()">⬇ Export JSON</button>
+        ${data.model_saved ? `<button class="mls-btn mls-btn-success" onclick="MLStudio.downloadModel('${_esc(data.model_key)}')">⬇ Download Model (.joblib)</button>` : ''}
       </div>`;
   }
 
@@ -859,22 +894,46 @@ const MLStudio = (() => {
 
   function exportResults() {
     if (!_trainResult) { _toast('No results to export', 'error'); return; }
-    const json = JSON.stringify(_trainResult, null, 2);
+    // Strip internal fields before export
+    const clean = Object.fromEntries(
+      Object.entries(_trainResult).filter(([k]) => !k.startsWith('_'))
+    );
+    const json = JSON.stringify(clean, null, 2);
     const blob = new Blob([json], {type:'application/json'});
     const url  = URL.createObjectURL(blob);
     const a    = document.createElement('a');
     a.href = url;
-    a.download = `ml_results_${_trainResult.model_key}_${Date.now()}.json`;
+    a.download = `kore_ml_${_trainResult.model_key}_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
     _toast('Results exported as JSON', 'success');
+  }
+
+  async function downloadModel(modelKey) {
+    const key = modelKey || _trainResult?.model_key;
+    if (!key) { _toast('No model to download', 'error'); return; }
+    _toast('Downloading model…', 'info');
+    try {
+      const res = await fetch(`/ml/download/${key}`, { headers: _hdr() });
+      if (!res.ok) { const d = await res.json(); throw new Error(d.detail || 'Download failed'); }
+      const blob = await res.blob();
+      const url  = URL.createObjectURL(blob);
+      const a    = document.createElement('a');
+      a.href = url;
+      a.download = `kore_${key}_model.joblib`;
+      a.click();
+      URL.revokeObjectURL(url);
+      _toast(`Model '${key}' downloaded as .joblib`, 'success');
+    } catch (err) {
+      _toast('Download failed: ' + err.message, 'error');
+    }
   }
 
   // ── Public API ─────────────────────────────────────────────────────────────
   return {
     init, reset,
     getRecommendations, train, autoTrain,
-    exportResults,
+    exportResults, downloadModel,
     // Called by inline onclick in generated HTML — must be on return obj
     _task, _onTarget, _onModel, _pickModel, _setHp, _tab, _loadResult,
   };
