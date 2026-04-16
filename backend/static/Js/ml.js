@@ -521,13 +521,13 @@ const MLStudio = (() => {
         <div>
           <label style="display:block;font-size:.75rem;font-weight:600;color:var(--text-muted);margin-bottom:4px">${_esc(k)} (comma-separated)</label>
           <input class="mls-input" id="${id}" value="${Array.isArray(v)?v.join(','):v}"
-                 onchange="MLStudio._hp('${k}',this.value.split(',').map(Number))">
+                 onchange="MLStudio._setHp('${k}',this.value.split(',').map(Number))">
         </div>`;
       return `
         <div>
           <label style="display:block;font-size:.75rem;font-weight:600;color:var(--text-muted);margin-bottom:4px">${_esc(k)}</label>
           <input class="mls-input" id="${id}" type="${typeof v==='number'?'number':'text'}" step="any" value="${v}"
-                 onchange="MLStudio._hp('${k}',isNaN(+this.value)?this.value:+this.value)">
+                 onchange="MLStudio._setHp('${k}',isNaN(+this.value)?this.value:+this.value)">
         </div>`;
     }).join('');
   }
@@ -535,13 +535,13 @@ const MLStudio = (() => {
   function _hpSelect(id, k, v, opts) {
     return `<div>
       <label style="display:block;font-size:.75rem;font-weight:600;color:var(--text-muted);margin-bottom:4px">${_esc(k)}</label>
-      <select class="mls-select" id="${id}" onchange="MLStudio._hp('${k}',this.value)">
+      <select class="mls-select" id="${id}" onchange="MLStudio._setHp('${k}',this.value)">
         ${opts.map(o=>`<option value="${o}" ${o===v?'selected':''}>${o}</option>`).join('')}
       </select>
     </div>`;
   }
 
-  function _hp(k, v) { _hp[k] = v; }
+  function _setHp(k, v) { _hp[k] = v; }
 
   // ══════════════════════════════════════════════════════════════════════════
   //  TRAIN SELECTED MODEL
@@ -876,7 +876,7 @@ const MLStudio = (() => {
     getRecommendations, train, autoTrain,
     exportResults,
     // Called by inline onclick in generated HTML — must be on return obj
-    _task, _onTarget, _onModel, _pickModel, _hp, _tab, _loadResult,
+    _task, _onTarget, _onModel, _pickModel, _setHp, _tab, _loadResult,
   };
 
 })();

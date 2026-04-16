@@ -50,6 +50,9 @@ from eda_engine import perform_eda
 import notification_engine as notif
 from simulation_engine import simulation_router
 from activity_routes   import activity_router      # v8.0 activity tracking
+from ml_routes         import ml_router            # ML Studio
+from landing_routes    import landing_router, init_contact_table  # Landing pages
+from account_routes    import account_router       # Account management
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
@@ -58,6 +61,10 @@ from activity_routes   import activity_router      # v8.0 activity tracking
 async def lifespan(app: FastAPI):
     # init_db() creates ALL tables including user_notifications (v6.0)
     init_db()
+    try:
+        init_contact_table()  # Landing page contact form table
+    except Exception as exc:
+        logger.warning("[Kore] init_contact_table() failed: %s", exc)
     yield
 
 
@@ -75,6 +82,9 @@ app.add_middleware(
 # ─── Mount routers ────────────────────────────────────────────────────────────
 app.include_router(simulation_router)
 app.include_router(activity_router)   # v8.0: /activity/login, /logout, /dashboard, /history
+app.include_router(ml_router)         # ML Studio: /ml/recommend, /ml/train, /ml/auto, /ml/models
+app.include_router(landing_router)    # Landing: /about, /services, /contact
+app.include_router(account_router)    # Account: /account/profile, /account/avatar, etc.
 
 # ─── Static & Templates ───────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -89,7 +99,6 @@ for _d, _name in [(STATIC_DIR, "backend/static"), (TMPL_DIR, "backend/templates"
 if os.path.isdir(STATIC_DIR):
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 templates = Jinja2Templates(directory=TMPL_DIR) if os.path.isdir(TMPL_DIR) else None
-templates = Jinja2Templates(directory=TMPL_DIR)
 
 
 # ─── OTP / SMTP config ────────────────────────────────────────────────────────
@@ -142,16 +151,16 @@ def _send_email_otp(to_address: str, otp: str) -> None:
         )
 
 
-def _store_otp(login_id: str, otp: str, method: str, contact: str) -> None:
+def _store_otp(login_id: str, otp: str, method: str, contact: str, purpose: str = "login") -> None:
     db_execute(
-        "UPDATE otp_tokens SET is_used = 1 WHERE login_id = %s AND is_used = 0",
-        (login_id,),
+        "UPDATE otp_tokens SET is_used = 1 WHERE login_id = %s AND purpose = %s AND is_used = 0",
+        (login_id, purpose),
     )
     expires = datetime.now() + timedelta(minutes=OTP_EXPIRY_MIN)
     db_execute(
-        "INSERT INTO otp_tokens (login_id, otp_code, method, contact, expires_at) "
-        "VALUES (%s, %s, %s, %s, %s)",
-        (login_id, otp, method, contact, expires),
+        "INSERT INTO otp_tokens (login_id, otp_code, method, contact, purpose, expires_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s)",
+        (login_id, otp, method, contact, purpose, expires),
     )
 
 
