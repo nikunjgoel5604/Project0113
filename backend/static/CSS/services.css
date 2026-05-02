@@ -1,6 +1,6 @@
-/* ══════════════════════════════════════════
-   services.css — Kore Data Services Page v1.0
-   ══════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════════
+   services.css — Kore_data-ex  MINORITY REPORT  Services Page v10.0
+   ═══════════════════════════════════════════════════════════════════ */
 
 /* ── MAIN SERVICE CARDS ── */
 
@@ -9,15 +9,26 @@
 .svc-card {
   display: flex;
   gap: 2rem;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 16px;
+  background: rgba(0, 8, 20, 0.90);
+  border: 1px solid rgba(0, 212, 255, 0.14);
+  border-radius: 4px;
   padding: 2.5rem;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
   opacity: 0;
-  transform: translateY(24px);
+  transform: translateY(20px);
   transition: opacity 0.5s ease, transform 0.5s ease, border-color 0.2s, box-shadow 0.2s;
+  position: relative;
 }
+
+/* Corner brackets */
+.svc-card::before, .svc-card::after {
+  content: '';
+  position: absolute;
+  width: 10px; height: 10px;
+  border-color: #00d4ff; border-style: solid; opacity: 0.3;
+}
+.svc-card::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+.svc-card::after  { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
 
 .svc-card.svc-visible {
   opacity: 1;
@@ -25,102 +36,139 @@
 }
 
 .svc-card.svc-primary {
-  border-color: rgba(59,130,246,0.2);
-  background: linear-gradient(135deg, rgba(59,130,246,0.06), rgba(16,185,129,0.04));
+  border-color: rgba(0, 212, 255, 0.25);
+  background: rgba(0, 12, 28, 0.95);
+}
+
+/* Primary card top strip */
+.svc-card.svc-primary::after {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 1px;
+  background: linear-gradient(90deg, transparent, #00d4ff, transparent);
+  opacity: 0.4; width: auto; height: 1px; border: none;
 }
 
 .svc-card:hover {
-  border-color: rgba(59,130,246,0.3);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+  border-color: rgba(0, 212, 255, 0.35);
+  box-shadow: 0 0 24px rgba(0, 212, 255, 0.06);
 }
 
 .svc-icon-wrap {
   flex-shrink: 0;
-  width: 72px; height: 72px;
-  background: rgba(59,130,246,0.1);
-  border: 1px solid rgba(59,130,246,0.2);
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: 64px; height: 64px;
+  background: rgba(0, 212, 255, 0.06);
+  border: 1px solid rgba(0, 212, 255, 0.18);
+  border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
   transition: all 0.3s;
+  position: relative;
 }
+
+.svc-icon-wrap::before, .svc-icon-wrap::after {
+  content: '';
+  position: absolute;
+  width: 6px; height: 6px;
+  border-color: #00d4ff; border-style: solid; opacity: 0.4;
+}
+.svc-icon-wrap::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+.svc-icon-wrap::after  { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
 
 .svc-card:hover .svc-icon-wrap {
-  background: rgba(59,130,246,0.18);
-  transform: scale(1.08);
+  background: rgba(0, 212, 255, 0.12);
+  box-shadow: 0 0 14px rgba(0, 212, 255, 0.15);
+  transform: scale(1.06);
 }
 
-.svc-icon { font-size: 2rem; }
+.svc-icon { font-size: 1.75rem; }
 
 .svc-body { flex: 1; }
 
 .svc-tag {
-  font-size: 0.67rem;
+  font-size: 0.58rem;
   font-weight: 700;
-  letter-spacing: 0.1em;
-  color: var(--accent);
+  letter-spacing: 2px;
+  color: #00d4ff;
   text-transform: uppercase;
   margin-bottom: 0.5rem;
-  background: rgba(59,130,246,0.1);
-  border: 1px solid rgba(59,130,246,0.2);
-  border-radius: 4px;
+  background: rgba(0, 212, 255, 0.08);
+  border: 1px solid rgba(0, 212, 255, 0.18);
+  border-radius: 2px;
   display: inline-block;
   padding: 2px 8px;
+  font-family: 'DM Mono', monospace;
 }
 
 .svc-body h2 {
-  font-family: var(--font-d);
-  font-size: 1.3rem;
-  font-weight: 800;
+  font-family: 'DM Mono', monospace;
+  font-size: 0.75rem;
+  font-weight: 700;
   margin-bottom: 0.6rem;
+  color: #c8e8ff;
+  letter-spacing: 2px;
+  text-transform: uppercase;
 }
 
 .svc-body > p {
-  font-size: 0.92rem;
-  color: var(--text-s);
+  font-size: 0.78rem;
+  color: #7ab8d4;
   line-height: 1.7;
   margin-bottom: 1.25rem;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 0.3px;
 }
 
 .svc-features {
   list-style: none;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .svc-features li {
-  font-size: 0.83rem;
-  color: var(--text-s);
-  padding: 4px 0;
+  font-size: 0.72rem;
+  color: #3a7a96;
+  padding: 3px 0;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 0.3px;
+  transition: color 0.2s;
 }
+
+.svc-features li:hover { color: #00d4ff; }
 
 /* ── TECH STACK ── */
 
-.tech-section { padding: 5rem 0; background: rgba(255,255,255,0.015); }
+.tech-section {
+  padding: 5rem 0;
+  background: rgba(0, 212, 255, 0.02);
+  border-top: 1px solid rgba(0, 212, 255, 0.08);
+  border-bottom: 1px solid rgba(0, 212, 255, 0.08);
+}
 
 .tech-grid {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .tech-badge {
-  padding: 7px 16px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid var(--border);
-  border-radius: 100px;
-  font-size: 0.82rem;
-  color: var(--text-s);
+  padding: 5px 14px;
+  background: transparent;
+  border: 1px solid rgba(0, 212, 255, 0.15);
+  border-radius: 2px;
+  font-size: 0.65rem;
+  color: #3a7a96;
+  font-family: 'DM Mono', monospace;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
   transition: all 0.2s;
   cursor: default;
 }
 
 .tech-badge:hover {
-  background: var(--accent-dim);
-  border-color: rgba(59,130,246,0.3);
-  color: var(--accent);
+  background: rgba(0, 212, 255, 0.08);
+  border-color: rgba(0, 212, 255, 0.35);
+  color: #00d4ff;
+  box-shadow: 0 0 8px rgba(0, 212, 255, 0.12);
 }
 
 @media (max-width: 768px) {

@@ -14,7 +14,9 @@
 # FIX 3  Removed init_contact_table() call in lifespan.
 #         Was calling a function from the removed landing_routes import.
 #
-# ALL OTHER ROUTES, MODELS, AND LOGIC UNCHANGED.
+# v9.1 PATCH — landing_routes restored:
+#         Re-added landing_router + init_contact_table now that
+#         landing_routes.py exists. Fixes 404 on /about /services /contact.
 # =========================================================
 
 # ══ sys.path fix — MUST be before ALL imports ════════════
@@ -53,6 +55,7 @@ from simulation_engine  import simulation_router
 from activity_routes    import activity_router
 from ml_routes          import ml_router
 from account_routes     import account_router
+from landing_routes     import landing_router, init_contact_table   # ← PATCH v9.1
 
 
 # ─── Lifespan ─────────────────────────────────────────────────────────────────
@@ -60,8 +63,9 @@ from account_routes     import account_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    init_contact_table()   # ← PATCH v9.1
     logger.info(
-        "[Kore] v9.0 started — routers: simulation, activity, ml, account"
+        "[Kore] v9.1 started — routers: simulation, activity, ml, account, landing"
         " | DEMO_MODE=%s", DEMO_MODE
     )
     yield
@@ -72,7 +76,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title       = "Kore_data-ex API",
-    version     = "9.0",
+    version     = "9.1",
     description = "End-to-end Data Intelligence & ML Recommendation Platform",
     lifespan    = lifespan,
 )
@@ -89,6 +93,7 @@ app.include_router(simulation_router)
 app.include_router(activity_router)
 app.include_router(ml_router)
 app.include_router(account_router)
+app.include_router(landing_router)   # ← PATCH v9.1
 
 # ─── Static & Templates ───────────────────────────────────────────────────────
 BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
@@ -295,7 +300,7 @@ def health_check():
     return {
         "status":  "ok" if db_ok else "degraded",
         "db":      "connected" if db_ok else "unavailable",
-        "version": "9.0",
+        "version": "9.1",
         "service": "kore-data-ex",
     }
 
@@ -305,7 +310,7 @@ def version_info():
     import sys, platform
     return {
         "app":      "Kore_data-ex",
-        "version":  "9.0",
+        "version":  "9.1",
         "python":   sys.version,
         "platform": platform.system(),
     }
